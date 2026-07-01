@@ -1,6 +1,7 @@
 import { Sidebar } from "@cloudflare/kumo/components/sidebar";
 import { Text } from "@cloudflare/kumo/components/text";
 import {
+  ArrowLeft,
   ChartLine,
   Gear,
   House,
@@ -94,12 +95,25 @@ function AppSidebar({
   return (
     <Sidebar>
       <Sidebar.Header>
-        <Text variant="heading3" as="span" DANGEROUS_className="truncate">
-          Wogger
-        </Text>
-        <Text variant="secondary" size="xs" truncate DANGEROUS_className="truncate">
-          {appSlug ? `${orgSlug} / ${appSlug}` : orgSlug}
-        </Text>
+        {appSlug ? (
+          <>
+            <Sidebar.MenuButton icon={ArrowLeft} href={`/o/${orgSlug}`}>
+              返回组织
+            </Sidebar.MenuButton>
+            <Text variant="heading3" as="span" DANGEROUS_className="truncate">
+              {appSlug}
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text variant="heading3" as="span" DANGEROUS_className="truncate">
+              Wogger
+            </Text>
+            <Text variant="secondary" size="xs" truncate DANGEROUS_className="truncate">
+              {orgSlug}
+            </Text>
+          </>
+        )}
       </Sidebar.Header>
 
       <Sidebar.Content>
@@ -108,20 +122,6 @@ function AppSidebar({
             <NavGroup label="Monitor" base={base} items={appMonitorNav} pathname={pathname} />
             <Sidebar.Separator />
             <NavGroup label="Manage" base={base} items={appManageNav} pathname={pathname} />
-            <Sidebar.Separator />
-            <Sidebar.Group>
-              <Sidebar.GroupLabel>组织</Sidebar.GroupLabel>
-              <Sidebar.Menu>
-                <Sidebar.MenuSub>
-                  <Sidebar.MenuSubButton href={`/o/${orgSlug}`} active={false}>
-                    组织概览
-                  </Sidebar.MenuSubButton>
-                  <Sidebar.MenuSubButton href={`/o/${orgSlug}/apps`} active={false}>
-                    所有应用
-                  </Sidebar.MenuSubButton>
-                </Sidebar.MenuSub>
-              </Sidebar.Menu>
-            </Sidebar.Group>
           </>
         ) : (
           <>
