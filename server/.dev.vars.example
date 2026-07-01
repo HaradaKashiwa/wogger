@@ -1,0 +1,7 @@
+# Optional: Cloudflare Zero Trust (Access)
+# When both are set, Query/Admin APIs require a valid Cf-Access-Jwt-Assertion.
+# Leave unset for local dev with no auth.
+# ACCESS_TEAM_DOMAIN=myteam
+# ACCESS_AUD=<application-aud-tag-from-access-dashboard>
+
+INGEST_HOST=localhost:8787

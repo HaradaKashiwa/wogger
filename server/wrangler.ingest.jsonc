@@ -1,0 +1,27 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "wogger-ingest",
+  "main": "src/ingest.ts",
+  "compatibility_date": "2026-07-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wogger",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "kv_namespaces": [
+    { "binding": "APP_CACHE", "id": "00000000000000000000000000000001" }
+  ],
+
+  "r2_buckets": [{ "binding": "ERRORS", "bucket_name": "wogger-errors" }],
+
+  "analytics_engine_datasets": [
+    { "binding": "WOGGER_METRICS", "dataset": "wogger_errors" }
+  ]
+}
