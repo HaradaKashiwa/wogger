@@ -14,12 +14,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: "http://localhost:8788",
-        changeOrigin: true,
-      },
-      "/admin-api": {
-        target: "http://localhost:8789",
-        rewrite: (path) => path.replace(/^\/admin-api/, ""),
+        target: "http://localhost:8787",
         changeOrigin: true,
       },
     },

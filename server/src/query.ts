@@ -1,69 +1,60 @@
 import type { ErrorEvent, EventIndex, Issue } from "@wogger/types";
-import {
-  authenticateOrgRequest,
-  corsPreflight,
-  errorResponse,
-  json,
-  type Env,
-} from "./lib";
+import { authenticateOrgRequest, errorResponse, json, type Env } from "./lib";
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method === "OPTIONS") return corsPreflight();
-    if (request.method !== "GET") return errorResponse("Method not allowed", 405);
+export async function handleQuery(
+  request: Request,
+  env: Env,
+  path: string,
+  url: URL,
+): Promise<Response | null> {
+  if (request.method !== "GET") return null;
 
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "");
-
-    try {
-      const orgIssuesMatch = path.match(/^\/api\/orgs\/([^/]+)\/issues$/);
-      if (orgIssuesMatch) {
-        return listOrgIssues(decodeURIComponent(orgIssuesMatch[1]!), url, request, env);
-      }
-
-      const appMatch = path.match(
-        /^\/api\/orgs\/([^/]+)\/apps\/([^/]+)(?:\/(.*))?$/,
-      );
-      if (!appMatch) return errorResponse("Not found", 404);
-
-      const orgSlug = decodeURIComponent(appMatch[1]!);
-      const appSlug = decodeURIComponent(appMatch[2]!);
-      const rest = appMatch[3] ?? "";
-
-      if (rest === "issues") {
-        return listAppIssues(orgSlug, appSlug, url, request, env);
-      }
-
-      const issueMatch = rest.match(/^issues\/([^/]+)$/);
-      if (issueMatch) {
-        return getIssue(
-          orgSlug,
-          appSlug,
-          decodeURIComponent(issueMatch[1]!),
-          url,
-          request,
-          env,
-        );
-      }
-
-      const eventMatch = rest.match(/^events\/([^/]+)$/);
-      if (eventMatch) {
-        return getEvent(
-          orgSlug,
-          appSlug,
-          decodeURIComponent(eventMatch[1]!),
-          request,
-          env,
-        );
-      }
-
-      return errorResponse("Not found", 404);
-    } catch (err) {
-      console.error(err);
-      return errorResponse("Internal server error", 500);
+  try {
+    const orgIssuesMatch = path.match(/^\/api\/orgs\/([^/]+)\/issues$/);
+    if (orgIssuesMatch) {
+      return listOrgIssues(decodeURIComponent(orgIssuesMatch[1]!), url, request, env);
     }
-  },
-};
+
+    const appMatch = path.match(/^\/api\/orgs\/([^/]+)\/apps\/([^/]+)(?:\/(.*))?$/);
+    if (!appMatch) return null;
+
+    const orgSlug = decodeURIComponent(appMatch[1]!);
+    const appSlug = decodeURIComponent(appMatch[2]!);
+    const rest = appMatch[3] ?? "";
+
+    if (rest === "issues") {
+      return listAppIssues(orgSlug, appSlug, url, request, env);
+    }
+
+    const issueMatch = rest.match(/^issues\/([^/]+)$/);
+    if (issueMatch) {
+      return getIssue(
+        orgSlug,
+        appSlug,
+        decodeURIComponent(issueMatch[1]!),
+        url,
+        request,
+        env,
+      );
+    }
+
+    const eventMatch = rest.match(/^events\/([^/]+)$/);
+    if (eventMatch) {
+      return getEvent(
+        orgSlug,
+        appSlug,
+        decodeURIComponent(eventMatch[1]!),
+        request,
+        env,
+      );
+    }
+
+    return null;
+  } catch (err) {
+    console.error(err);
+    return errorResponse("Internal server error", 500);
+  }
+}
 
 async function resolveAppId(
   db: D1Database,
@@ -140,7 +131,6 @@ async function listAppIssues(
   const nextCursor = hasMore ? String(data.at(-1)!.last_seen) : undefined;
 
   if (environment) {
-    // environment lives on events; filter issues that have recent matching events
     const filtered: Issue[] = [];
     for (const issue of data) {
       const event = await env.DB.prepare(

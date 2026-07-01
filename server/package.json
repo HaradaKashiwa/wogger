@@ -4,15 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev:ingest": "wrangler dev -c wrangler.ingest.jsonc",
-    "dev:query": "wrangler dev -c wrangler.query.jsonc --port 8788",
-    "dev:admin": "wrangler dev -c wrangler.admin.jsonc --port 8789",
-    "deploy:ingest": "wrangler deploy -c wrangler.ingest.jsonc",
-    "deploy:query": "wrangler deploy -c wrangler.query.jsonc",
-    "deploy:admin": "wrangler deploy -c wrangler.admin.jsonc",
-    "db:migrate:local": "wrangler d1 migrations apply wogger --local -c wrangler.admin.jsonc",
+    "dev": "wrangler dev -c wrangler.jsonc",
+    "deploy": "wrangler deploy -c .deploy/wrangler.jsonc",
+    "db:migrate:local": "wrangler d1 migrations apply wogger --local -c wrangler.jsonc",
     "typecheck": "tsc --noEmit",
-    "types": "wrangler types -c wrangler.admin.jsonc"
+    "types": "wrangler types -c wrangler.jsonc"
   },
   "dependencies": {
     "@wogger/types": "workspace:*",

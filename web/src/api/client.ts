@@ -8,13 +8,13 @@ export function setOrgSlug(slug: string): void {
   localStorage.setItem(ORG_SLUG_KEY, slug);
 }
 
-async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body) {
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(path, {
     ...init,
     headers,
     credentials: "include",
@@ -35,7 +35,7 @@ export interface SetupStatus {
 
 export const api = {
   getSetup() {
-    return request<SetupStatus>("/admin-api/api/setup");
+    return request<SetupStatus>("/api/setup");
   },
   setup(body: {
     org: { slug: string; name: string };
@@ -47,7 +47,7 @@ export const api = {
       api_token: string;
       dsn: string;
       dsn_secret_key: string;
-    }>("/admin-api/api/setup", { method: "POST", body: JSON.stringify(body) });
+    }>("/api/setup", { method: "POST", body: JSON.stringify(body) });
   },
   listIssues(org: string, app: string, params: URLSearchParams) {
     return request<{ data: import("@wogger/types").Issue[]; has_more: boolean; cursor?: string }>(
@@ -73,12 +73,12 @@ export const api = {
   },
   listApps(org: string) {
     return request<{ data: import("@wogger/types").Application[] }>(
-      `/admin-api/api/orgs/${org}/apps`,
+      `/api/orgs/${org}/apps`,
     );
   },
   createApp(org: string, body: { slug: string; name: string; platform?: string }) {
     return request<{ app: import("@wogger/types").Application; dsn: string; dsn_secret_key: string }>(
-      `/admin-api/api/orgs/${org}/apps`,
+      `/api/orgs/${org}/apps`,
       { method: "POST", body: JSON.stringify(body) },
     );
   },
@@ -88,13 +88,13 @@ export const api = {
     body: Partial<{ sample_rate: number; retention_days: number; status: "active" | "paused"; name: string }>,
   ) {
     return request<{ app: import("@wogger/types").Application }>(
-      `/admin-api/api/orgs/${org}/apps/${app}`,
+      `/api/orgs/${org}/apps/${app}`,
       { method: "PATCH", body: JSON.stringify(body) },
     );
   },
   rotateDsn(org: string, app: string) {
     return request<{ dsn: string; dsn_secret_key: string }>(
-      `/admin-api/api/orgs/${org}/apps/${app}/rotate-dsn`,
+      `/api/orgs/${org}/apps/${app}/rotate-dsn`,
       { method: "POST" },
     );
   },

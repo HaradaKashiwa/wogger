@@ -13,7 +13,6 @@ import {
 } from "./fingerprint";
 import {
   buildR2Key,
-  corsPreflight,
   errorResponse,
   json,
   resolveAppBySlugs,
@@ -22,82 +21,73 @@ import {
   type Env,
 } from "./lib";
 
-export default {
-  async fetch(
-    request: Request,
-    env: Env,
-    ctx: ExecutionContext,
-  ): Promise<Response> {
-    if (request.method === "OPTIONS") return corsPreflight();
+export async function handleIngest(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  path: string,
+): Promise<Response | null> {
+  const match = path.match(/^\/api\/([^/]+)\/([^/]+)\/store\/?$/);
+  if (request.method !== "POST" || !match) return null;
 
-    const started = Date.now();
-    const url = new URL(request.url);
+  const started = Date.now();
+  const orgSlug = decodeURIComponent(match[1]!);
+  const appSlug = decodeURIComponent(match[2]!);
 
-    const match = url.pathname.match(
-      /^\/api\/([^/]+)\/([^/]+)\/store\/?$/,
+  try {
+    const app = await lookupApp(env, orgSlug, appSlug);
+    if (!app) return errorResponse("Application not found", 404);
+
+    const authHeader = request.headers.get("X-Wogger-Auth") ?? "";
+    if (!(await timingSafeEqual(authHeader, app.dsn_secret_key))) {
+      return errorResponse("Unauthorized", 401);
+    }
+
+    const body = await request.text();
+    validateEnvelopeSize(body);
+
+    const { metadata, event: rawEvent } = parseEnvelope(body);
+
+    if (app.sample_rate < 1 && Math.random() > app.sample_rate) {
+      return json({ sampled: false, app_id: app.id }, { status: 202 });
+    }
+
+    const eventId = metadata.event_id ?? crypto.randomUUID();
+    const event = sanitizeEvent(
+      normalizeEvent(rawEvent, eventId, {
+        org_id: app.org_id,
+        org_slug: app.org_slug,
+        id: app.id,
+        slug: app.slug,
+      }),
     );
-    if (request.method !== "POST" || !match) {
-      return errorResponse("Not found", 404);
+
+    const timestamp = new Date(event.timestamp);
+    const tsMs = timestamp.getTime();
+    const fingerprint = await computeFingerprint(app.id, event);
+    const issueId = `issue_${fingerprint.slice(0, 16)}`;
+    const r2Key = buildR2Key(app.org_id, app.id, eventId, timestamp);
+
+    ctx.waitUntil(
+      persistEvent(env, app, event, {
+        eventId,
+        issueId,
+        fingerprint,
+        r2Key,
+        tsMs,
+        ingestLatencyMs: Date.now() - started,
+      }),
+    );
+
+    return json({ event_id: eventId, app_id: app.id }, { status: 202 });
+  } catch (err) {
+    if (err instanceof EnvelopeError) {
+      return errorResponse(err.message, err.status);
     }
-
-    const orgSlug = decodeURIComponent(match[1]!);
-    const appSlug = decodeURIComponent(match[2]!);
-
-    try {
-      const app = await lookupApp(env, orgSlug, appSlug);
-      if (!app) return errorResponse("Application not found", 404);
-
-      const authHeader = request.headers.get("X-Wogger-Auth") ?? "";
-      if (!(await timingSafeEqual(authHeader, app.dsn_secret_key))) {
-        return errorResponse("Unauthorized", 401);
-      }
-
-      const body = await request.text();
-      validateEnvelopeSize(body);
-
-      const { metadata, event: rawEvent } = parseEnvelope(body);
-
-      if (app.sample_rate < 1 && Math.random() > app.sample_rate) {
-        return json({ sampled: false, app_id: app.id }, { status: 202 });
-      }
-
-      const eventId = metadata.event_id ?? crypto.randomUUID();
-      const event = sanitizeEvent(
-        normalizeEvent(rawEvent, eventId, {
-          org_id: app.org_id,
-          org_slug: app.org_slug,
-          id: app.id,
-          slug: app.slug,
-        }),
-      );
-
-      const timestamp = new Date(event.timestamp);
-      const tsMs = timestamp.getTime();
-      const fingerprint = await computeFingerprint(app.id, event);
-      const issueId = `issue_${fingerprint.slice(0, 16)}`;
-      const r2Key = buildR2Key(app.org_id, app.id, eventId, timestamp);
-
-      ctx.waitUntil(
-        persistEvent(env, app, event, {
-          eventId,
-          issueId,
-          fingerprint,
-          r2Key,
-          tsMs,
-          ingestLatencyMs: Date.now() - started,
-        }),
-      );
-
-      return json({ event_id: eventId, app_id: app.id }, { status: 202 });
-    } catch (err) {
-      if (err instanceof EnvelopeError) {
-        return errorResponse(err.message, err.status);
-      }
-      console.error(err);
-      return errorResponse("Internal server error", 500);
-    }
-  },
-};
+    console.error(err);
+    return errorResponse("Internal server error", 500);
+  }
+}
 
 async function lookupApp(
   env: Env,

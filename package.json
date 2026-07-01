@@ -2,10 +2,8 @@
   "name": "wogger",
   "private": true,
   "scripts": {
-    "dev:ingest": "pnpm --filter @wogger/server dev:ingest",
-    "dev:query": "pnpm --filter @wogger/server dev:query",
-    "dev:admin": "pnpm --filter @wogger/server dev:admin",
-    "dev:dashboard": "pnpm --filter @wogger/dashboard dev",
+    "dev": "pnpm --filter @wogger/server dev",
+    "dev:web": "pnpm --filter @wogger/dashboard dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck"
   },

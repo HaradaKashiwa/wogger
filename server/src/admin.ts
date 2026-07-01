@@ -3,7 +3,6 @@ import { isAccessEnabled, requireAccess } from "./access";
 import {
   authenticateOrgRequest,
   buildDsn,
-  corsPreflight,
   errorResponse,
   generateKey,
   hashToken,
@@ -14,61 +13,58 @@ import {
   type Env,
 } from "./lib";
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method === "OPTIONS") return corsPreflight();
-
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "") || "/";
-
-    try {
-      if (request.method === "GET" && path === "/api/setup") {
-        return getSetup(env);
-      }
-
-      if (request.method === "POST" && path === "/api/setup") {
-        return bootstrapSetup(request, env);
-      }
-
-      if (request.method === "POST" && path === "/api/orgs") {
-        return createOrg(request, env);
-      }
-
-      const orgMatch = path.match(/^\/api\/orgs\/([^/]+)(?:\/(.*))?$/);
-      if (!orgMatch) return errorResponse("Not found", 404);
-
-      const orgSlug = decodeURIComponent(orgMatch[1]!);
-      const rest = orgMatch[2] ?? "";
-
-      if (request.method === "GET" && rest === "apps") {
-        return listApps(orgSlug, request, env);
-      }
-
-      if (request.method === "POST" && rest === "apps") {
-        return createApp(orgSlug, request, env);
-      }
-
-      const appMatch = rest.match(/^apps\/([^/]+)(?:\/(.*))?$/);
-      if (appMatch) {
-        const appSlug = decodeURIComponent(appMatch[1]!);
-        const appRest = appMatch[2] ?? "";
-
-        if (request.method === "PATCH" && appRest === "") {
-          return updateApp(orgSlug, appSlug, request, env);
-        }
-
-        if (request.method === "POST" && appRest === "rotate-dsn") {
-          return rotateDsn(orgSlug, appSlug, request, env);
-        }
-      }
-
-      return errorResponse("Not found", 404);
-    } catch (err) {
-      console.error(err);
-      return errorResponse("Internal server error", 500);
+export async function handleAdmin(
+  request: Request,
+  env: Env,
+  path: string,
+): Promise<Response | null> {
+  try {
+    if (request.method === "GET" && path === "/api/setup") {
+      return getSetup(env);
     }
-  },
-};
+
+    if (request.method === "POST" && path === "/api/setup") {
+      return bootstrapSetup(request, env);
+    }
+
+    if (request.method === "POST" && path === "/api/orgs") {
+      return createOrg(request, env);
+    }
+
+    const orgMatch = path.match(/^\/api\/orgs\/([^/]+)(?:\/(.*))?$/);
+    if (!orgMatch) return null;
+
+    const orgSlug = decodeURIComponent(orgMatch[1]!);
+    const rest = orgMatch[2] ?? "";
+
+    if (request.method === "GET" && rest === "apps") {
+      return listApps(orgSlug, request, env);
+    }
+
+    if (request.method === "POST" && rest === "apps") {
+      return createApp(orgSlug, request, env);
+    }
+
+    const appMatch = rest.match(/^apps\/([^/]+)(?:\/(.*))?$/);
+    if (appMatch) {
+      const appSlug = decodeURIComponent(appMatch[1]!);
+      const appRest = appMatch[2] ?? "";
+
+      if (request.method === "PATCH" && appRest === "") {
+        return updateApp(orgSlug, appSlug, request, env);
+      }
+
+      if (request.method === "POST" && appRest === "rotate-dsn") {
+        return rotateDsn(orgSlug, appSlug, request, env);
+      }
+    }
+
+    return null;
+  } catch (err) {
+    console.error(err);
+    return errorResponse("Internal server error", 500);
+  }
+}
 
 async function getSetup(env: Env): Promise<Response> {
   const org = await env.DB.prepare(

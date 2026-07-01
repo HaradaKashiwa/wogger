@@ -1,10 +1,16 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "wogger-ingest",
-  "main": "src/ingest.ts",
+  "name": "wogger",
+  "main": "src/index.ts",
   "compatibility_date": "2026-07-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true, "head_sampling_rate": 1 },
+
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
 
   "d1_databases": [
     {
@@ -23,5 +29,9 @@
 
   "analytics_engine_datasets": [
     { "binding": "WOGGER_METRICS", "dataset": "wogger_errors" }
-  ]
+  ],
+
+  "vars": {
+    "INGEST_HOST": "localhost:8787"
+  }
 }

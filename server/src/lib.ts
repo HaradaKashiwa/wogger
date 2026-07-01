@@ -8,6 +8,7 @@ export interface Env extends AccessEnv {
   APP_CACHE?: KVNamespace;
   WOGGER_METRICS?: AnalyticsEngineDataset;
   INGEST_HOST?: string;
+  ASSETS: Fetcher;
 }
 
 export interface AppRow extends Omit<Application, "dsn_secret_key"> {

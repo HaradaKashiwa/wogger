@@ -6,11 +6,18 @@
 
 ```
 wogger/
-├── server/          # Ingest / Query / Admin Workers + D1 migrations
-├── web/             # React Dashboard (@cloudflare/kumo)
+├── server/          # 单一 Worker（API + 静态 Dashboard）
+├── web/             # React Dashboard 源码（构建到 web/dist）
 ├── sdk/             # @wogger/workers SDK
 └── packages/types/  # 共享类型
 ```
+
+单一 Worker 路由：
+
+| 路径 | 职责 |
+|------|------|
+| `/api/*` | Ingest / Query / Admin API |
+| `/*` | Dashboard 静态资源（SPA） |
 
 ## 鉴权
 
@@ -32,26 +39,42 @@ ACCESS_AUD=<Access Application AUD tag>
 
 Ingest 仍使用 app 级 DSN secret（`X-Wogger-Auth`），与 Zero Trust 无关。
 
+## 部署（一键）
+
+```bash
+wrangler login
+cp .env.deploy.example .env.deploy
+
+make setup    # 首次：自动创建 D1 / R2 / KV，写入 ID
+# 编辑 .env.deploy，至少设置 INGEST_HOST
+
+make deploy   # 构建 Web + 迁移 + 发布单一 Worker（含 Dashboard 静态资源）
+```
+
+`.env.deploy` 主要字段：
+
+| 变量 | 说明 |
+|------|------|
+| `D1_DATABASE_ID` / `KV_NAMESPACE_ID` | `make setup` 自动填入 |
+| `INGEST_HOST` | 公网域名（DSN / API 链接；可与 `WORKER_URL` 主机名一致） |
+| `WORKER_URL` | `make deploy` 自动写入 |
+| `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` | 可选 Zero Trust |
+| `DOMAIN` | 可选自定义域名 route（留空则仅 `*.workers.dev`） |
+| `AE_ENABLED=1` | 可选 Analytics Engine 指标（需先在 Dashboard 启用） |
+
 ## 本地开发
 
 ```bash
 pnpm install
-
-# 应用 D1 迁移（Admin Worker 配置）
 cp server/.dev.vars.example server/.dev.vars
 pnpm --filter @wogger/server db:migrate:local
 
-# 终端 1: Ingest (8787)
-pnpm dev:ingest
+# 终端 1：构建 Dashboard 并启动 Worker（:8787，含 API + 静态资源）
+pnpm --filter @wogger/dashboard build
+make dev
 
-# 终端 2: Query (8788)
-pnpm dev:query
-
-# 终端 3: Admin (8789)
-pnpm dev:admin
-
-# 终端 4: Dashboard (5173)
-pnpm dev:dashboard
+# 终端 2（可选）：Vite HMR，API 代理到 Worker
+make dev-web    # http://localhost:5173
 ```
 
 ### 首次使用（Onboarding）
@@ -62,13 +85,13 @@ pnpm dev:dashboard
 - 若已配置 → 自动进入 Issue 列表
 
 ```bash
-pnpm dev:dashboard   # http://localhost:5173
+make dev-web   # 或 make dev 后直接访问 :8787
 ```
 
 ### 手动初始化（可选）
 
 ```bash
-curl -X POST http://localhost:8789/api/setup \
+curl -X POST http://localhost:8787/api/setup \
   -H "Content-Type: application/json" \
   -d '{
     "org": {"slug":"acme-corp","name":"Acme Corp"},
