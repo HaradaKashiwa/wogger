@@ -1,5 +1,8 @@
+import { LinkButton } from "@cloudflare/kumo/components/button";
+import { Select } from "@cloudflare/kumo/components/select";
 import { Sidebar } from "@cloudflare/kumo/components/sidebar";
 import { Text } from "@cloudflare/kumo/components/text";
+import type { Application } from "@wogger/types";
 import {
   ArrowLeft,
   ChartLine,
@@ -8,8 +11,67 @@ import {
   SquaresFour,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { Outlet, useLocation, useParams } from "react-router";
+import { Outlet, useLocation, useNavigate, useParams, useRouteLoaderData } from "react-router";
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
+
+type AppLayoutData = { apps: Application[] };
+
+function switchAppPath(pathname: string, orgSlug: string, fromApp: string, toApp: string) {
+  const prefix = `/o/${orgSlug}/a/${fromApp}`;
+  const base = `/o/${orgSlug}/a/${toApp}`;
+  if (!pathname.startsWith(prefix)) return base;
+
+  const section = pathname.slice(prefix.length).split("/").filter(Boolean)[0];
+  if (!section) return base;
+  if (section === "metrics" || section === "settings") return `${base}/${section}`;
+  if (section === "issues" || section === "events") return `${base}/issues`;
+  return base;
+}
+
+function AppSidebarHeader({
+  orgSlug,
+  appSlug,
+  apps,
+  pathname,
+}: {
+  orgSlug: string;
+  appSlug: string;
+  apps: Application[];
+  pathname: string;
+}) {
+  const navigate = useNavigate();
+  const currentApp = apps.find((app) => app.slug === appSlug);
+  const appItems =
+    apps.length > 0
+      ? apps.map((app) => ({ value: app.slug, label: app.name }))
+      : [{ value: appSlug, label: currentApp?.name ?? appSlug }];
+
+  return (
+    <div className="flex w-full min-w-0 items-center gap-1.5">
+      <LinkButton
+        href={`/o/${orgSlug}`}
+        shape="square"
+        size="sm"
+        variant="secondary"
+        icon={ArrowLeft}
+        aria-label="返回组织"
+        className="shrink-0"
+      />
+      <Select
+        size="sm"
+        aria-label="切换应用"
+        value={appSlug}
+        placeholder={currentApp?.name ?? appSlug}
+        onValueChange={(slug) => {
+          if (typeof slug !== "string" || slug === appSlug) return;
+          navigate(switchAppPath(pathname, orgSlug, appSlug, slug));
+        }}
+        items={appItems}
+        className="min-w-0 flex-1"
+      />
+    </div>
+  );
+}
 
 type NavItem = {
   segment: string;
@@ -84,10 +146,12 @@ function NavGroup({
 function AppSidebar({
   orgSlug,
   appSlug,
+  apps,
   pathname,
 }: {
   orgSlug: string;
   appSlug?: string;
+  apps?: Application[];
   pathname: string;
 }) {
   const base = appSlug ? `/o/${orgSlug}/a/${appSlug}` : `/o/${orgSlug}`;
@@ -96,14 +160,12 @@ function AppSidebar({
     <Sidebar>
       <Sidebar.Header>
         {appSlug ? (
-          <>
-            <Sidebar.MenuButton icon={ArrowLeft} href={`/o/${orgSlug}`}>
-              返回组织
-            </Sidebar.MenuButton>
-            <Text variant="heading3" as="span" DANGEROUS_className="truncate">
-              {appSlug}
-            </Text>
-          </>
+          <AppSidebarHeader
+            orgSlug={orgSlug}
+            appSlug={appSlug}
+            apps={apps ?? []}
+            pathname={pathname}
+          />
         ) : (
           <>
             <Text variant="heading3" as="span" DANGEROUS_className="truncate">
@@ -143,6 +205,7 @@ function AppSidebar({
 export function AppShell() {
   const { orgSlug, appSlug } = useParams();
   const { pathname } = useLocation();
+  const appLayout = useRouteLoaderData("app-layout") as AppLayoutData | undefined;
 
   if (!orgSlug) {
     return (
@@ -155,7 +218,12 @@ export function AppShell() {
   return (
     <Sidebar.Provider defaultOpen collapsible="icon">
       <div className="flex min-h-svh w-full bg-kumo-base">
-          <AppSidebar orgSlug={orgSlug} appSlug={appSlug} pathname={pathname} />
+          <AppSidebar
+            orgSlug={orgSlug}
+            appSlug={appSlug}
+            apps={appLayout?.apps}
+            pathname={pathname}
+          />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <header className="flex h-14 shrink-0 items-center gap-3 border-b border-kumo-line bg-kumo-elevated px-4 md:px-6">

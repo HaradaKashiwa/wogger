@@ -30,11 +30,7 @@ async function rootLoader() {
     throw redirect("/onboarding");
   }
 
-  const { org, app } = setup;
-  if (app) {
-    throw redirect(`/o/${org!.slug}/a/${app.slug}/issues`);
-  }
-
+  const { org } = setup;
   throw redirect(`/o/${org!.slug}`);
 }
 
@@ -48,9 +44,6 @@ const router = createBrowserRouter([
     loader: async () => {
       const setup = await api.getSetup();
       if (setup.ready && setup.org) {
-        if (setup.app) {
-          throw redirect(`/o/${setup.org.slug}/a/${setup.app.slug}/issues`);
-        }
         throw redirect(`/o/${setup.org.slug}`);
       }
       return null;
@@ -88,7 +81,12 @@ const router = createBrowserRouter([
     ],
   },
   {
+    id: "app-layout",
     path: "/o/:orgSlug/a/:appSlug",
+    loader: async ({ params }) => {
+      const res = await api.listApps(params.orgSlug!);
+      return { apps: res.data };
+    },
     element: <AppShell />,
     children: [
       { index: true, element: <AppOverviewPage /> },

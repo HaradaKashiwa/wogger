@@ -10,41 +10,69 @@ export function AppBreadcrumbs() {
   const orgHref = `/o/${orgSlug}`;
   const appHref = appSlug ? `/o/${orgSlug}/a/${appSlug}` : null;
 
+  if (issueId && appHref) {
+    return (
+      <Breadcrumbs size="sm" className="mb-4">
+        <Breadcrumbs.Link href={orgHref}>{orgSlug}</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        <Breadcrumbs.Link href={appHref}>{appSlug}</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        <Breadcrumbs.Link href={`${appHref}/issues`}>Issues</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        <Breadcrumbs.Current>{issueId.slice(0, 8)}…</Breadcrumbs.Current>
+      </Breadcrumbs>
+    );
+  }
+
+  if (eventId && appHref) {
+    return (
+      <Breadcrumbs size="sm" className="mb-4">
+        <Breadcrumbs.Link href={orgHref}>{orgSlug}</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        <Breadcrumbs.Link href={appHref}>{appSlug}</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        <Breadcrumbs.Link href={`${appHref}/issues`}>Issues</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        <Breadcrumbs.Current>{eventId.slice(0, 8)}…</Breadcrumbs.Current>
+      </Breadcrumbs>
+    );
+  }
+
+  if (appHref) {
+    const onAppHome = pathname === appHref || pathname === `${appHref}/`;
+    const label = pageLabel(pathname, orgHref, appHref);
+
+    return (
+      <Breadcrumbs size="sm" className="mb-4">
+        <Breadcrumbs.Link href={orgHref}>{orgSlug}</Breadcrumbs.Link>
+        <Breadcrumbs.Separator />
+        {onAppHome ? (
+          <Breadcrumbs.Current>{appSlug}</Breadcrumbs.Current>
+        ) : (
+          <>
+            <Breadcrumbs.Link href={appHref}>{appSlug}</Breadcrumbs.Link>
+            <Breadcrumbs.Separator />
+            <Breadcrumbs.Current>{label}</Breadcrumbs.Current>
+          </>
+        )}
+      </Breadcrumbs>
+    );
+  }
+
+  const onOrgHome = pathname === orgHref || pathname === `${orgHref}/`;
+  const label = pageLabel(pathname, orgHref);
+
   return (
     <Breadcrumbs size="sm" className="mb-4">
-      <Breadcrumbs.Link href="/">Wogger</Breadcrumbs.Link>
-      <Breadcrumbs.Separator />
-      <Breadcrumbs.Link href={orgHref}>{orgSlug}</Breadcrumbs.Link>
-      {appHref ? (
+      {onOrgHome ? (
+        <Breadcrumbs.Current>{orgSlug}</Breadcrumbs.Current>
+      ) : (
         <>
+          <Breadcrumbs.Link href={orgHref}>{orgSlug}</Breadcrumbs.Link>
           <Breadcrumbs.Separator />
-          <Breadcrumbs.Link href={appHref}>{appSlug}</Breadcrumbs.Link>
+          <Breadcrumbs.Current>{label}</Breadcrumbs.Current>
         </>
-      ) : null}
-      {issueId && appHref ? (
-        <>
-          <Breadcrumbs.Separator />
-          <Breadcrumbs.Link href={`${appHref}/issues`}>Issues</Breadcrumbs.Link>
-          <Breadcrumbs.Separator />
-          <Breadcrumbs.Current>{issueId.slice(0, 8)}…</Breadcrumbs.Current>
-        </>
-      ) : null}
-      {eventId && appHref ? (
-        <>
-          <Breadcrumbs.Separator />
-          <Breadcrumbs.Link href={`${appHref}/issues`}>Issues</Breadcrumbs.Link>
-          <Breadcrumbs.Separator />
-          <Breadcrumbs.Current>{eventId.slice(0, 8)}…</Breadcrumbs.Current>
-        </>
-      ) : null}
-      {!issueId && !eventId ? (
-        <>
-          <Breadcrumbs.Separator />
-          <Breadcrumbs.Current>
-            {pageLabel(pathname, orgHref, appHref ?? undefined)}
-          </Breadcrumbs.Current>
-        </>
-      ) : null}
+      )}
     </Breadcrumbs>
   );
 }

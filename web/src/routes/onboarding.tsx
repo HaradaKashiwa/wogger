@@ -77,7 +77,7 @@ export function OnboardingPage() {
           </LayerCard>
 
           <LinkButton
-            href={`/o/${result.org.slug}/a/${result.app.slug}/issues`}
+            href={`/o/${result.org.slug}`}
             variant="primary"
             className="w-full justify-center"
           >
