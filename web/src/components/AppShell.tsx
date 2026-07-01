@@ -1,109 +1,179 @@
-import { Link, NavLink, Outlet, useParams } from "react-router";
+import { Sidebar } from "@cloudflare/kumo/components/sidebar";
+import { Text } from "@cloudflare/kumo/components/text";
 import {
   ChartLine,
   Gear,
   House,
-  ListBullets,
   SquaresFour,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { cn } from "@/lib/cn";
+import { Outlet, useLocation, useParams } from "react-router";
+import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
 
-const navItems = [
-  { to: "overview", label: "概览", icon: House, app: true, org: true },
-  { to: "issues", label: "Issues", icon: WarningCircle, app: true, org: true },
-  { to: "metrics", label: "指标", icon: ChartLine, app: true, org: false },
-  { to: "apps", label: "应用", icon: SquaresFour, app: false, org: true },
-  { to: "settings", label: "设置", icon: Gear, app: true, org: true },
-] as const;
-
-function SidebarLink({
-  to,
-  label,
-  icon: Icon,
-}: {
-  to: string;
+type NavItem = {
+  segment: string;
   label: string;
   icon: typeof House;
+  end?: boolean;
+};
+
+const orgMonitorNav: NavItem[] = [
+  { segment: "", label: "概览", icon: House, end: true },
+  { segment: "issues", label: "Issues", icon: WarningCircle },
+];
+
+const orgManageNav: NavItem[] = [
+  { segment: "apps", label: "应用", icon: SquaresFour },
+  { segment: "settings", label: "设置", icon: Gear },
+];
+
+const appMonitorNav: NavItem[] = [
+  { segment: "", label: "概览", icon: House, end: true },
+  { segment: "issues", label: "Issues", icon: WarningCircle },
+  { segment: "metrics", label: "指标", icon: ChartLine },
+];
+
+const appManageNav: NavItem[] = [{ segment: "settings", label: "设置", icon: Gear }];
+
+function navHref(base: string, segment: string) {
+  if (!segment) return base;
+  return `${base}/${segment}`;
+}
+
+function isActive(pathname: string, href: string, end?: boolean) {
+  const normalized = pathname.replace(/\/$/, "") || "/";
+  const target = href.replace(/\/$/, "") || "/";
+  if (end) return normalized === target;
+  return normalized === target || normalized.startsWith(`${target}/`);
+}
+
+function NavGroup({
+  label,
+  base,
+  items,
+  pathname,
+}: {
+  label: string;
+  base: string;
+  items: NavItem[];
+  pathname: string;
 }) {
   return (
-    <NavLink
-      to={to}
-      end
-      className={({ isActive }) =>
-        cn(
-          "flex items-center gap-2 rounded-md px-3 py-2 text-sm text-kumo-default transition-colors",
-          isActive
-            ? "bg-kumo-recessed text-kumo-strong"
-            : "hover:bg-kumo-recessed/60",
-        )
-      }
-    >
-      <Icon size={20} />
-      {label}
-    </NavLink>
+    <Sidebar.Group>
+      <Sidebar.GroupLabel>{label}</Sidebar.GroupLabel>
+      <Sidebar.Menu>
+        {items.map((item) => {
+          const href = navHref(base, item.segment);
+          return (
+            <Sidebar.MenuButton
+              key={item.segment || "overview"}
+              icon={item.icon}
+              href={href}
+              active={isActive(pathname, href, item.end)}
+            >
+              {item.label}
+            </Sidebar.MenuButton>
+          );
+        })}
+      </Sidebar.Menu>
+    </Sidebar.Group>
+  );
+}
+
+function AppSidebar({
+  orgSlug,
+  appSlug,
+  pathname,
+}: {
+  orgSlug: string;
+  appSlug?: string;
+  pathname: string;
+}) {
+  const base = appSlug ? `/o/${orgSlug}/a/${appSlug}` : `/o/${orgSlug}`;
+
+  return (
+    <Sidebar>
+      <Sidebar.Header>
+        <Text variant="heading3" as="span" DANGEROUS_className="truncate">
+          Wogger
+        </Text>
+        <Text variant="secondary" size="xs" truncate DANGEROUS_className="truncate">
+          {appSlug ? `${orgSlug} / ${appSlug}` : orgSlug}
+        </Text>
+      </Sidebar.Header>
+
+      <Sidebar.Content>
+        {appSlug ? (
+          <>
+            <NavGroup label="Monitor" base={base} items={appMonitorNav} pathname={pathname} />
+            <Sidebar.Separator />
+            <NavGroup label="Manage" base={base} items={appManageNav} pathname={pathname} />
+            <Sidebar.Separator />
+            <Sidebar.Group>
+              <Sidebar.GroupLabel>组织</Sidebar.GroupLabel>
+              <Sidebar.Menu>
+                <Sidebar.MenuSub>
+                  <Sidebar.MenuSubButton href={`/o/${orgSlug}`} active={false}>
+                    组织概览
+                  </Sidebar.MenuSubButton>
+                  <Sidebar.MenuSubButton href={`/o/${orgSlug}/apps`} active={false}>
+                    所有应用
+                  </Sidebar.MenuSubButton>
+                </Sidebar.MenuSub>
+              </Sidebar.Menu>
+            </Sidebar.Group>
+          </>
+        ) : (
+          <>
+            <NavGroup label="Monitor" base={base} items={orgMonitorNav} pathname={pathname} />
+            <Sidebar.Separator />
+            <NavGroup label="Manage" base={base} items={orgManageNav} pathname={pathname} />
+          </>
+        )}
+      </Sidebar.Content>
+
+      <Sidebar.Footer>
+        <Sidebar.Trigger />
+      </Sidebar.Footer>
+      <Sidebar.Rail />
+    </Sidebar>
   );
 }
 
 export function AppShell() {
   const { orgSlug, appSlug } = useParams();
+  const { pathname } = useLocation();
 
-  const base = appSlug
-    ? `/o/${orgSlug}/a/${appSlug}`
-    : orgSlug
-      ? `/o/${orgSlug}`
-      : "/";
-
-  const visibleItems = navItems.filter((item) =>
-    appSlug ? item.app : item.org,
-  );
+  if (!orgSlug) {
+    return (
+      <main className="min-h-svh bg-kumo-base px-6 py-6">
+        <Outlet />
+      </main>
+    );
+  }
 
   return (
-    <div className="flex min-h-screen flex-col bg-kumo-base">
-      <header className="flex h-14 items-center justify-between border-b border-kumo-line bg-kumo-elevated px-6">
-        <div className="flex items-center gap-4">
-          <Link to="/" className="text-kumo-strong text-lg font-semibold">
-            Wogger
-          </Link>
-          {orgSlug ? (
-            <span className="text-kumo-subtle text-sm">/ {orgSlug}</span>
-          ) : null}
-          {appSlug ? (
-            <span className="text-kumo-subtle text-sm">/ {appSlug}</span>
-          ) : null}
+    <Sidebar.Provider defaultOpen collapsible="icon">
+      <div className="flex min-h-svh w-full bg-kumo-base">
+          <AppSidebar orgSlug={orgSlug} appSlug={appSlug} pathname={pathname} />
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="flex h-14 shrink-0 items-center gap-3 border-b border-kumo-line bg-kumo-elevated px-4 md:px-6">
+              <Sidebar.Trigger className="md:hidden" />
+              <div className="min-w-0 flex-1" />
+              <Text variant="secondary" size="xs" DANGEROUS_className="hidden sm:block">
+                Developer Tool
+              </Text>
+            </header>
+
+            <main className="flex-1 overflow-auto">
+              <div className="mx-auto max-w-7xl px-4 py-6 md:px-6">
+                <AppBreadcrumbs />
+                <Outlet />
+              </div>
+            </main>
         </div>
-        <div className="text-kumo-subtle text-xs">Developer Tool</div>
-      </header>
-
-      <div className="flex flex-1">
-        {orgSlug ? (
-          <aside className="hidden w-56 shrink-0 border-r border-kumo-line bg-kumo-elevated p-4 md:block">
-            <nav className="space-y-1">
-              {visibleItems.map((item) => (
-                <SidebarLink
-                  key={item.to}
-                  to={`${base}/${item.to}`.replace(/\/+/g, "/").replace(/\/$/, "") || base}
-                  label={item.label}
-                  icon={item.icon}
-                />
-              ))}
-              {!appSlug ? (
-                <SidebarLink
-                  to={`/o/${orgSlug}/issues`}
-                  label="组织 Issues"
-                  icon={ListBullets}
-                />
-              ) : null}
-            </nav>
-          </aside>
-        ) : null}
-
-        <main className="flex-1 overflow-auto px-4 py-6 md:px-6">
-          <div className="mx-auto max-w-7xl space-y-6">
-            <Outlet />
-          </div>
-        </main>
       </div>
-    </div>
+    </Sidebar.Provider>
   );
 }

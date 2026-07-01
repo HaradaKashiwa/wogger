@@ -1,29 +1,38 @@
-import { Link, useLoaderData } from "react-router";
-import { Button } from "@cloudflare/kumo/components/button";
+import { Button, LinkButton } from "@cloudflare/kumo/components/button";
+import { Field } from "@cloudflare/kumo/components/field";
+import { Grid } from "@cloudflare/kumo/components/grid";
 import { Input } from "@cloudflare/kumo/components/input";
+import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Link } from "@cloudflare/kumo/components/link";
+import { Table } from "@cloudflare/kumo/components/table";
+import { Text } from "@cloudflare/kumo/components/text";
+import { useLoaderData } from "react-router";
 import { useState } from "react";
 import { IssueTable } from "@/components/IssueTable";
+import { PageHeader } from "@/components/PageHeader";
 
 export function OrgOverviewPage() {
   return (
     <div className="space-y-6">
-      <h1 className="text-kumo-strong text-xl font-semibold">组织概览</h1>
-      <div className="grid gap-4 md:grid-cols-3">
+      <PageHeader
+        title="组织概览"
+        description="跨应用错误汇总与组织级指标。"
+      />
+      <Grid variant="3up" gap="base">
         {["24h 错误", "活跃 App", "未解决 Issue"].map((label) => (
-          <div
-            key={label}
-            className="rounded-lg border border-kumo-line bg-kumo-elevated p-4"
-          >
-            <p className="text-kumo-subtle text-xs uppercase tracking-wide">
+          <LayerCard key={label} className="p-4">
+            <Text variant="secondary" size="xs" DANGEROUS_className="uppercase tracking-wide">
               {label}
-            </p>
-            <p className="text-kumo-strong mt-2 text-2xl font-semibold">—</p>
-          </div>
+            </Text>
+            <Text variant="heading2" as="p" DANGEROUS_className="mt-2">
+              —
+            </Text>
+          </LayerCard>
         ))}
-      </div>
-      <p className="text-kumo-subtle text-sm">
+      </Grid>
+      <Text variant="secondary" size="sm">
         指标数据将来自 Analytics Engine SQL API（待接入 Query Worker 代理）。
-      </p>
+      </Text>
     </div>
   );
 }
@@ -36,7 +45,7 @@ export function OrgIssuesPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-kumo-strong text-xl font-semibold">组织 Issues</h1>
+      <PageHeader title="组织 Issues" description="聚合所有应用的未解决错误。" />
       <IssueTable issues={issues} orgSlug={orgSlug} showApp />
     </div>
   );
@@ -49,43 +58,53 @@ export function AppsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-kumo-strong text-xl font-semibold">应用</h1>
-        <Link to="new">
-          <Button variant="primary">创建应用</Button>
-        </Link>
-      </div>
-      <div className="overflow-hidden rounded-lg border border-kumo-line">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-kumo-elevated text-kumo-subtle">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">名称</th>
-              <th className="px-4 py-2.5 font-medium">Slug</th>
-              <th className="px-4 py-2.5 font-medium">平台</th>
-              <th className="px-4 py-2.5 font-medium">状态</th>
-            </tr>
-          </thead>
-          <tbody>
-            {apps.map((app) => (
-              <tr key={app.id} className="border-t border-kumo-line hover:bg-kumo-recessed">
-                <td className="px-4 py-2.5">
-                  <Link
-                    className="text-kumo-strong hover:underline"
-                    to={`../a/${app.slug}`}
-                  >
+      <PageHeader
+        title="应用"
+        description="管理组织下的错误采集应用。"
+        actions={
+          <LinkButton href="new" variant="primary">
+            创建应用
+          </LinkButton>
+        }
+      />
+      <Table layout="fixed">
+        <Table.Header>
+          <Table.Row>
+            <Table.Head>名称</Table.Head>
+            <Table.Head className="w-40">Slug</Table.Head>
+            <Table.Head className="w-32">平台</Table.Head>
+            <Table.Head className="w-28">状态</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {apps.map((app) => (
+            <Table.Row key={app.id}>
+              <Table.Cell>
+                <Link href={`../a/${app.slug}`} variant="plain">
+                  <Text variant="body" size="sm" bold>
                     {app.name}
-                  </Link>
-                </td>
-                <td className="px-4 py-2.5 font-mono text-xs text-kumo-subtle">
+                  </Text>
+                </Link>
+              </Table.Cell>
+              <Table.Cell>
+                <Text variant="secondary" size="xs" DANGEROUS_className="font-mono">
                   {app.slug}
-                </td>
-                <td className="px-4 py-2.5">{app.platform ?? "—"}</td>
-                <td className="px-4 py-2.5">{app.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </Text>
+              </Table.Cell>
+              <Table.Cell>
+                <Text variant="body" size="sm">
+                  {app.platform ?? "—"}
+                </Text>
+              </Table.Cell>
+              <Table.Cell>
+                <Text variant="body" size="sm">
+                  {app.status}
+                </Text>
+              </Table.Cell>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table>
     </div>
   );
 }
@@ -105,21 +124,24 @@ export function CreateAppPage() {
 
   return (
     <div className="max-w-lg space-y-4">
-      <h1 className="text-kumo-strong text-xl font-semibold">创建应用</h1>
-      <form
-        onSubmit={submit}
-        className="space-y-4 rounded-lg border border-kumo-line bg-kumo-elevated p-6"
-      >
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="应用名称" />
-        <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="app-slug" />
-        <Button type="submit" variant="primary">
-          创建
-        </Button>
-      </form>
+      <PageHeader title="创建应用" description="为新的服务添加错误采集。" />
+      <LayerCard className="p-6">
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="应用名称" required>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="API Gateway" />
+          </Field>
+          <Field label="应用 Slug" required>
+            <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="api-gateway" />
+          </Field>
+          <Button type="submit" variant="primary">
+            创建
+          </Button>
+        </form>
+      </LayerCard>
       {result ? (
-        <pre className="overflow-auto rounded-md bg-kumo-recessed p-4 font-mono text-xs">
-          {result}
-        </pre>
+        <LayerCard className="p-4">
+          <pre className="overflow-auto font-mono text-xs text-kumo-subtle">{result}</pre>
+        </LayerCard>
       ) : null}
     </div>
   );
@@ -128,8 +150,15 @@ export function CreateAppPage() {
 export function OrgSettingsPage() {
   return (
     <div className="space-y-4">
-      <h1 className="text-kumo-strong text-xl font-semibold">组织设置</h1>
-      <p className="text-kumo-subtle text-sm">成员管理与 Org 配置待实现。</p>
+      <PageHeader
+        title="组织设置"
+        description="成员管理与 Org 配置。"
+      />
+      <LayerCard className="p-6">
+        <Text variant="secondary" size="sm">
+          成员管理与 Org 配置待实现。
+        </Text>
+      </LayerCard>
     </div>
   );
 }

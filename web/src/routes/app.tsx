@@ -1,21 +1,33 @@
-import { Link, useLoaderData, useParams, useSearchParams } from "react-router";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
-import { IssueTable } from "@/components/IssueTable";
+import { LayerCard } from "@cloudflare/kumo/components/layer-card";
+import { Link } from "@cloudflare/kumo/components/link";
+import { Tabs } from "@cloudflare/kumo/components/tabs";
+import { Text } from "@cloudflare/kumo/components/text";
+import { useLoaderData, useParams, useSearchParams } from "react-router";
+import { useState } from "react";
 import { CopyableId } from "@/components/CopyableId";
 import { EnvironmentBadge } from "@/components/EnvironmentBadge";
 import { IssueStatusBadge } from "@/components/IssueStatusBadge";
+import { IssueTable } from "@/components/IssueTable";
 import { LevelBadge } from "@/components/LevelBadge";
+import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { StackTrace } from "@/components/StackTrace";
 import type { ErrorEvent, EventIndex, Issue } from "@wogger/types";
-import { useState } from "react";
 
 export function AppOverviewPage() {
   return (
     <div className="space-y-6">
-      <h1 className="text-kumo-strong text-xl font-semibold">应用概览</h1>
-      <p className="text-kumo-subtle text-sm">近 24h 错误趋势与 Top Issues 待接入 AE 指标。</p>
+      <PageHeader
+        title="应用概览"
+        description="近 24h 错误趋势与 Top Issues 待接入 AE 指标。"
+      />
+      <LayerCard className="p-8">
+        <Text variant="secondary" size="sm">
+          Analytics Engine 图表占位
+        </Text>
+      </LayerCard>
     </div>
   );
 }
@@ -27,9 +39,10 @@ export function IssueListPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-kumo-strong text-xl font-semibold">Issues</h1>
-        <div className="flex gap-2">
+      <PageHeader
+        title="Issues"
+        description="未解决与历史错误列表。"
+        actions={
           <Input
             placeholder="搜索..."
             defaultValue={params.get("q") ?? ""}
@@ -41,13 +54,9 @@ export function IssueListPage() {
             }}
             className="w-48"
           />
-        </div>
-      </div>
-      <IssueTable
-        issues={issues}
-        orgSlug={orgSlug}
-        appSlug={appSlug}
+        }
       />
+      <IssueTable issues={issues} orgSlug={orgSlug} appSlug={appSlug} />
     </div>
   );
 }
@@ -64,39 +73,50 @@ export function IssueDetailPage() {
       <div className="space-y-4">
         <div className="space-y-2">
           <IssueStatusBadge status={issue.status} />
-          <h1 className="text-kumo-strong text-xl font-semibold">{issue.title}</h1>
+          <Text variant="heading2" as="h1">
+            {issue.title}
+          </Text>
           {issue.culprit ? (
-            <p className="text-kumo-subtle text-sm">{issue.culprit}</p>
+            <Text variant="secondary" size="sm">
+              {issue.culprit}
+            </Text>
           ) : null}
         </div>
 
         <div className="space-y-2">
-          <h2 className="text-kumo-strong text-base font-medium">Events</h2>
-          <ul className="divide-y divide-kumo-line overflow-hidden rounded-lg border border-kumo-line">
-            {events.map((event) => (
-              <li key={event.id}>
-                <Link
-                  to={`/o/${orgSlug}/a/${appSlug}/events/${event.id}`}
-                  className="flex items-center justify-between px-4 py-3 hover:bg-kumo-recessed"
-                >
-                  <div>
-                    <p className="text-kumo-default text-sm">{event.message ?? event.id}</p>
-                    <div className="mt-1 flex gap-2">
-                      {event.environment ? (
-                        <EnvironmentBadge environment={event.environment} />
-                      ) : null}
-                      {event.level ? <LevelBadge level={event.level} /> : null}
+          <Text variant="heading3" as="h2">
+            Events
+          </Text>
+          <LayerCard className="overflow-hidden">
+            <ul className="divide-y divide-kumo-line">
+              {events.map((event) => (
+                <li key={event.id}>
+                  <Link
+                    href={`/o/${orgSlug}/a/${appSlug}/events/${event.id}`}
+                    variant="plain"
+                    className="flex items-center justify-between px-4 py-3 hover:bg-kumo-recessed"
+                  >
+                    <div>
+                      <Text variant="body" size="sm">
+                        {event.message ?? event.id}
+                      </Text>
+                      <div className="mt-1 flex gap-2">
+                        {event.environment ? (
+                          <EnvironmentBadge environment={event.environment} />
+                        ) : null}
+                        {event.level ? <LevelBadge level={event.level} /> : null}
+                      </div>
                     </div>
-                  </div>
-                  <RelativeTime timestamp={event.timestamp} />
-                </Link>
-              </li>
-            ))}
-          </ul>
+                    <RelativeTime timestamp={event.timestamp} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </LayerCard>
         </div>
       </div>
 
-      <aside className="space-y-4 rounded-lg border border-kumo-line bg-kumo-elevated p-4">
+      <LayerCard className="space-y-4 p-4">
         <Meta label="Event 计数" value={String(issue.event_count)} />
         <Meta label="首次出现">
           <RelativeTime timestamp={issue.first_seen} />
@@ -105,7 +125,7 @@ export function IssueDetailPage() {
           <RelativeTime timestamp={issue.last_seen} />
         </Meta>
         <CopyableId value={issue.id} label="Issue ID" />
-      </aside>
+      </LayerCard>
     </div>
   );
 }
@@ -121,8 +141,16 @@ function Meta({
 }) {
   return (
     <div>
-      <p className="text-kumo-subtle text-xs uppercase tracking-wide">{label}</p>
-      <div className="text-kumo-default mt-1 text-sm">{children ?? value}</div>
+      <Text variant="secondary" size="xs" DANGEROUS_className="uppercase tracking-wide">
+        {label}
+      </Text>
+      <div className="mt-1">
+        {children ?? (
+          <Text variant="body" size="sm">
+            {value}
+          </Text>
+        )}
+      </div>
     </div>
   );
 }
@@ -144,42 +172,40 @@ export function EventDetailPage() {
             <EnvironmentBadge environment={index.environment} />
           ) : null}
           {index.release ? (
-            <span className="text-kumo-subtle text-sm">release {index.release}</span>
+            <Text variant="secondary" size="sm">
+              release {index.release}
+            </Text>
           ) : null}
         </div>
       </div>
 
-      <div className="flex gap-2 border-b border-kumo-line">
-        {(
-          [
-            ["stack", "Stack trace"],
-            ["request", "Request"],
-            ["raw", "Raw JSON"],
-          ] as const
-        ).map(([key, label]) => (
-          <Button
-            key={key}
-            variant={tab === key ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <Tabs
+        variant="underline"
+        value={tab}
+        onValueChange={(v) => setTab(v as typeof tab)}
+        tabs={[
+          { value: "stack", label: "Stack trace" },
+          { value: "request", label: "Request" },
+          { value: "raw", label: "Raw JSON" },
+        ]}
+      />
 
       {tab === "stack" ? (
         <StackTrace stacktrace={payload?.exception?.stacktrace} />
       ) : null}
       {tab === "request" ? (
-        <pre className="overflow-auto rounded-md bg-kumo-recessed p-4 font-mono text-xs">
-          {JSON.stringify(payload?.request ?? {}, null, 2)}
-        </pre>
+        <LayerCard className="p-4">
+          <pre className="overflow-auto font-mono text-xs text-kumo-subtle">
+            {JSON.stringify(payload?.request ?? {}, null, 2)}
+          </pre>
+        </LayerCard>
       ) : null}
       {tab === "raw" ? (
-        <pre className="overflow-auto rounded-md bg-kumo-recessed p-4 font-mono text-xs">
-          {JSON.stringify(payload ?? index, null, 2)}
-        </pre>
+        <LayerCard className="p-4">
+          <pre className="overflow-auto font-mono text-xs text-kumo-subtle">
+            {JSON.stringify(payload ?? index, null, 2)}
+          </pre>
+        </LayerCard>
       ) : null}
     </div>
   );
@@ -188,10 +214,12 @@ export function EventDetailPage() {
 export function MetricsPage() {
   return (
     <div className="space-y-4">
-      <h1 className="text-kumo-strong text-xl font-semibold">指标</h1>
-      <div className="rounded-lg border border-kumo-line bg-kumo-elevated p-8 text-kumo-subtle">
-        Analytics Engine 图表占位
-      </div>
+      <PageHeader title="指标" description="Analytics Engine 错误趋势与分布。" />
+      <LayerCard className="p-8">
+        <Text variant="secondary" size="sm">
+          Analytics Engine 图表占位
+        </Text>
+      </LayerCard>
     </div>
   );
 }
@@ -210,28 +238,36 @@ export function AppSettingsPage() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <h1 className="text-kumo-strong text-xl font-semibold">应用设置</h1>
+      <PageHeader title="应用设置" description="DSN、采样率与危险操作。" />
 
-      <section className="space-y-3 rounded-lg border border-kumo-line bg-kumo-elevated p-4">
-        <h2 className="text-kumo-strong text-base font-medium">DSN</h2>
+      <LayerCard className="space-y-3 p-4">
+        <Text variant="heading3" as="h2">
+          DSN
+        </Text>
         <CopyableId
           value={`https://${app.dsn_public_key}@ingest/${orgSlug}/${appSlug}`}
         />
-      </section>
+      </LayerCard>
 
-      <section className="space-y-3 rounded-lg border border-kumo-line bg-kumo-elevated p-4">
+      <LayerCard className="space-y-3 p-4">
         <Meta label="采样率" value={`${Math.round(app.sample_rate * 100)}%`} />
         <Meta label="保留天数" value={String(app.retention_days)} />
         <Meta label="状态" value={app.status} />
-      </section>
+      </LayerCard>
 
-      <section className="space-y-3 rounded-lg border border-kumo-danger p-4">
-        <h2 className="text-kumo-danger text-base font-medium">危险操作</h2>
+      <LayerCard className="space-y-3 border-kumo-danger p-4">
+        <Text variant="error" as="h2" size="base" bold>
+          危险操作
+        </Text>
         <Button variant="destructive" onClick={rotateDsn}>
           轮换 DSN Secret
         </Button>
-        {message ? <p className="font-mono text-xs text-kumo-subtle">{message}</p> : null}
-      </section>
+        {message ? (
+          <Text variant="secondary" size="xs" DANGEROUS_className="font-mono">
+            {message}
+          </Text>
+        ) : null}
+      </LayerCard>
     </div>
   );
 }

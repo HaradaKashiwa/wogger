@@ -1,8 +1,10 @@
+import { LinkProvider } from "@cloudflare/kumo/utils";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirect, RouterProvider } from "react-router";
 import { AppShell } from "@/components/AppShell";
 import { api } from "@/api/client";
+import { KumoRouterLink } from "@/providers/kumo-link";
 import {
   AppOverviewPage,
   AppSettingsPage,
@@ -133,6 +135,8 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <LinkProvider component={KumoRouterLink}>
+      <RouterProvider router={router} />
+    </LinkProvider>
   </StrictMode>,
 );
