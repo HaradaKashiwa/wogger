@@ -1,4 +1,15 @@
-import type { ErrorEvent, ErrorLevel } from "@wogger/types";
+import type { ErrorEvent, ErrorLevel, EventContexts } from "@wogger/types";
+import {
+  contextsFromRequest,
+  generateClientId,
+  localeFromAcceptLanguage,
+} from "@wogger/types";
+
+export interface WoggerUser {
+  id: string;
+  email?: string;
+  username?: string;
+}
 
 export interface WoggerOptions {
   dsn: string;
@@ -7,14 +18,24 @@ export interface WoggerOptions {
   release?: string;
   platform?: string;
   sampleRate?: number;
+  /** Runtime language label, e.g. javascript, python, go */
+  language?: string;
+  runtimeVersion?: string;
+  /**
+   * Anonymous client / install ID. Generated on init if omitted.
+   * Pass a persisted value (e.g. from KV/localStorage) to survive restarts.
+   */
+  clientId?: string;
 }
 
 export interface CaptureContext {
   request?: Request;
   ctx?: ExecutionContext;
   tags?: Record<string, string>;
-  user?: { id?: string };
+  user?: WoggerUser;
   level?: ErrorLevel;
+  /** Override or extend auto-detected contexts (os, browser, device, …) */
+  contexts?: EventContexts;
 }
 
 interface ParsedDsn {
@@ -31,6 +52,11 @@ export class Wogger {
   private readonly release?: string;
   private readonly platform?: string;
   private readonly sampleRate: number;
+  private readonly language?: string;
+  private readonly runtimeVersion?: string;
+  /** Anonymous SDK client ID, assigned at init. */
+  readonly clientId: string;
+  private user: WoggerUser | undefined;
   private readonly sdk = { name: "wogger-workers", version: "0.1.0" };
 
   private constructor(options: WoggerOptions) {
@@ -40,23 +66,40 @@ export class Wogger {
     this.release = options.release;
     this.platform = options.platform ?? "workers";
     this.sampleRate = options.sampleRate ?? 1;
+    this.language = options.language ?? "javascript";
+    this.runtimeVersion = options.runtimeVersion;
+    this.clientId = options.clientId ?? generateClientId();
   }
 
   static init(options: WoggerOptions): Wogger {
     return new Wogger(options);
   }
 
+  /** Set the logged-in business user (distinct from anonymous clientId). */
+  setUser(user: WoggerUser | undefined): void {
+    this.user = user;
+  }
+
+  getUser(): WoggerUser | undefined {
+    return this.user;
+  }
+
   captureException(error: unknown, context: CaptureContext = {}): void {
     if (this.sampleRate < 1 && Math.random() > this.sampleRate) return;
 
+    const user = context.user ?? this.user;
     const event = exceptionToEvent(error, {
+      clientId: this.clientId,
       environment: this.environment,
       release: this.release,
       platform: this.platform,
+      language: this.language,
+      runtimeVersion: this.runtimeVersion,
       request: context.request,
       tags: context.tags,
-      user: context.user,
+      user,
       level: context.level,
+      contexts: context.contexts,
     });
 
     const exec = context.ctx;
@@ -77,6 +120,7 @@ export class Wogger {
       event_id: eventId,
       sent_at: new Date().toISOString(),
       sdk: this.sdk,
+      client_id: this.clientId,
     });
     const payload = JSON.stringify({ ...event, event_id: eventId });
     const body = `${metadata}\n${payload}`;
@@ -117,23 +161,70 @@ function parseDsn(dsn: string): ParsedDsn {
   };
 }
 
+function mergeContexts(
+  base: EventContexts | undefined,
+  patch: EventContexts,
+): EventContexts {
+  const out: EventContexts = { ...(base ?? {}) };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value && typeof value === "object") {
+      out[key] = { ...(out[key] as Record<string, unknown> | undefined), ...value };
+    }
+  }
+  return out;
+}
+
 function exceptionToEvent(
   error: unknown,
   ctx: {
+    clientId: string;
     environment?: string;
     release?: string;
     platform?: string;
+    language?: string;
+    runtimeVersion?: string;
     request?: Request;
     tags?: Record<string, string>;
-    user?: { id?: string };
+    user?: WoggerUser;
     level?: ErrorLevel;
+    contexts?: EventContexts;
   },
 ): ErrorEvent {
   const err = error instanceof Error ? error : new Error(String(error));
+  const platform = ctx.platform ?? "workers";
+
+  let contexts: EventContexts = {
+    client: { id: ctx.clientId },
+    runtime: {
+      name: platform,
+      language: ctx.language,
+      version: ctx.runtimeVersion,
+    },
+  };
+
+  if (ctx.request) {
+    contexts = mergeContexts(contexts, contextsFromRequest(ctx.request, platform, {
+      language: ctx.language,
+      runtimeVersion: ctx.runtimeVersion,
+    }));
+    contexts = mergeContexts(contexts, { client: { id: ctx.clientId } });
+    const locale = localeFromAcceptLanguage(ctx.request.headers);
+    if (locale) {
+      contexts = mergeContexts(contexts, {
+        runtime: { ...contexts.runtime, name: platform, language: ctx.language },
+      });
+    }
+  }
+
+  if (ctx.contexts) {
+    contexts = mergeContexts(contexts, ctx.contexts);
+  }
+
   const event: ErrorEvent = {
     event_id: crypto.randomUUID(),
+    client_id: ctx.clientId,
     timestamp: new Date().toISOString(),
-    platform: ctx.platform,
+    platform,
     environment: ctx.environment,
     release: ctx.release,
     level: ctx.level ?? "error",
@@ -143,7 +234,11 @@ function exceptionToEvent(
       value: err.message,
       stacktrace: parseStack(err.stack),
     },
-    tags: ctx.tags,
+    tags: {
+      ...ctx.tags,
+      "wogger.client_id": ctx.clientId,
+    },
+    contexts,
     sdk: { name: "wogger-workers", version: "0.1.0" },
   };
 
@@ -153,6 +248,9 @@ function exceptionToEvent(
       method: ctx.request.method,
       headers: {
         "user-agent": ctx.request.headers.get("user-agent") ?? "",
+        "accept-language": ctx.request.headers.get("accept-language") ?? "",
+        "cf-connecting-ip": ctx.request.headers.get("cf-connecting-ip") ?? "",
+        "cf-ipcountry": ctx.request.headers.get("cf-ipcountry") ?? "",
       },
     };
   }
@@ -185,4 +283,4 @@ function parseStack(stack?: string): import("@wogger/types").StackTrace {
   return { frames: frames.reverse() };
 }
 
-export { parseDsn };
+export { contextsFromRequest, generateClientId, parseDsn };

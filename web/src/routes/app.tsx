@@ -7,6 +7,7 @@ import { Text } from "@cloudflare/kumo/components/text";
 import { useLoaderData, useParams, useSearchParams } from "react-router";
 import { useState } from "react";
 import { CopyableId } from "@/components/CopyableId";
+import { ClientMetaPanel } from "@/components/ClientMeta";
 import { EnvironmentBadge } from "@/components/EnvironmentBadge";
 import { IssueStatusBadge } from "@/components/IssueStatusBadge";
 import { IssueTable } from "@/components/IssueTable";
@@ -160,7 +161,7 @@ export function EventDetailPage() {
     index: EventIndex;
     payload: ErrorEvent | null;
   };
-  const [tab, setTab] = useState<"stack" | "request" | "raw">("stack");
+  const [tab, setTab] = useState<"client" | "stack" | "request" | "raw">("client");
 
   return (
     <div className="space-y-4">
@@ -184,12 +185,14 @@ export function EventDetailPage() {
         value={tab}
         onValueChange={(v) => setTab(v as typeof tab)}
         tabs={[
+          { value: "client", label: "Client" },
           { value: "stack", label: "Stack trace" },
           { value: "request", label: "Request" },
           { value: "raw", label: "Raw JSON" },
         ]}
       />
 
+      {tab === "client" ? <ClientMetaPanel index={index} payload={payload} /> : null}
       {tab === "stack" ? (
         <StackTrace stacktrace={payload?.exception?.stacktrace} />
       ) : null}

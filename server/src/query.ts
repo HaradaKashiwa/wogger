@@ -221,7 +221,9 @@ async function getIssue(
   const eventLimit = Math.min(Number(url.searchParams.get("event_limit") ?? 20), 50);
   const events = await env.DB.prepare(
     `SELECT id, org_id, app_id, issue_id, r2_key, timestamp, environment, release,
-            platform, level, message, request_url, user_id
+            platform, level, message, request_url, user_id, client_id,
+            client_ip, runtime, os_name, os_version, browser_name, browser_version,
+            device, locale, user_agent
      FROM events WHERE issue_id = ? ORDER BY timestamp DESC LIMIT ?`,
   )
     .bind(issueId, eventLimit)

@@ -1,4 +1,4 @@
-import type { ErrorEvent } from "@wogger/types";
+import type { ClientMeta, ErrorEvent } from "@wogger/types";
 import {
   EnvelopeError,
   normalizeEvent,
@@ -11,6 +11,7 @@ import {
   deriveCulprit,
   deriveIssueTitle,
 } from "./fingerprint";
+import { enrichClientMeta } from "./client-meta";
 import {
   buildR2Key,
   errorResponse,
@@ -53,13 +54,15 @@ export async function handleIngest(
     }
 
     const eventId = metadata.event_id ?? crypto.randomUUID();
-    const event = sanitizeEvent(
-      normalizeEvent(rawEvent, eventId, {
-        org_id: app.org_id,
-        org_slug: app.org_slug,
-        id: app.id,
-        slug: app.slug,
-      }),
+    const normalized = normalizeEvent(rawEvent, eventId, {
+      org_id: app.org_id,
+      org_slug: app.org_slug,
+      id: app.id,
+      slug: app.slug,
+    });
+    const { event, meta } = enrichClientMeta(
+      sanitizeEvent(normalized),
+      request,
     );
 
     const timestamp = new Date(event.timestamp);
@@ -69,7 +72,7 @@ export async function handleIngest(
     const r2Key = buildR2Key(app.org_id, app.id, eventId, timestamp);
 
     ctx.waitUntil(
-      persistEvent(env, app, event, {
+      persistEvent(env, app, event, meta, {
         eventId,
         issueId,
         fingerprint,
@@ -122,6 +125,7 @@ async function persistEvent(
   env: Env,
   app: AppRow,
   event: ErrorEvent,
+  meta: ClientMeta,
   args: PersistArgs,
 ): Promise<void> {
   const title = deriveIssueTitle(event);
@@ -160,8 +164,10 @@ async function persistEvent(
       env.DB.prepare(
         `INSERT INTO events
           (id, org_id, app_id, issue_id, r2_key, timestamp, environment, release,
-           platform, level, message, request_url, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           platform, level, message, request_url, user_id, client_id,
+           client_ip, runtime, os_name, os_version, browser_name, browser_version,
+           device, locale, user_agent)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         args.eventId,
         app.org_id,
@@ -176,6 +182,16 @@ async function persistEvent(
         event.message ?? null,
         event.request?.url ?? null,
         event.user_id ?? null,
+        meta.client_id,
+        meta.client_ip,
+        meta.runtime,
+        meta.os_name,
+        meta.os_version,
+        meta.browser_name,
+        meta.browser_version,
+        meta.device,
+        meta.locale,
+        meta.user_agent,
       ),
     ]),
   );
