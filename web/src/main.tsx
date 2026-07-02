@@ -16,7 +16,6 @@ import {
 import { OnboardingPage } from "@/routes/onboarding";
 import {
   AppsPage,
-  CreateAppPage,
   OrgIssuesPage,
   OrgOverviewPage,
   OrgSettingsPage,
@@ -118,11 +117,6 @@ const router = createBrowserRouter([
         path: "apps",
         loader: async ({ params }) => orgAppsLoader(params.orgSlug!, false),
         element: <AppsPage />,
-      },
-      {
-        path: "apps/new",
-        loader: ({ params }) => ({ orgSlug: params.orgSlug }),
-        element: <CreateAppPage />,
       },
       { path: "settings", element: <OrgSettingsPage /> },
     ],

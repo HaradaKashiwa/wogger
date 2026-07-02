@@ -1,14 +1,13 @@
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { api } from "@/api/client";
-import { Field } from "@cloudflare/kumo/components/field";
 import { Grid } from "@cloudflare/kumo/components/grid";
-import { Input } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Text } from "@cloudflare/kumo/components/text";
 import { useLoaderData } from "react-router";
 import { useEffect, useState } from "react";
 import type { AppWithTimeline, IssueWithTimeline, OrgOverviewSummary } from "@/api/client";
 import { AppTable } from "@/components/AppTable";
+import { CreateAppModal } from "@/components/CreateAppModal";
 import { ErrorTimelineChart } from "@/components/ErrorTimelineChart";
 import { IssueTable } from "@/components/IssueTable";
 import { PageHeader } from "@/components/PageHeader";
@@ -141,51 +140,9 @@ export function AppsPage() {
       <PageHeader
         title="应用"
         description="管理组织下的错误采集应用。"
-        actions={
-          <LinkButton href="new" variant="primary">
-            创建应用
-          </LinkButton>
-        }
+        actions={<CreateAppModal orgSlug={orgSlug} />}
       />
       <AppTable apps={apps} orgSlug={orgSlug} showTimeline />
-    </div>
-  );
-}
-
-export function CreateAppPage() {
-  const { orgSlug } = useLoaderData() as { orgSlug: string };
-  const [slug, setSlug] = useState("");
-  const [name, setName] = useState("");
-  const [result, setResult] = useState<string | null>(null);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const { api } = await import("@/api/client");
-    const res = await api.createApp(orgSlug, { slug, name, platform: "workers" });
-    setResult(`DSN: ${res.dsn}\nSecret: ${res.dsn_secret_key}`);
-  }
-
-  return (
-    <div className="max-w-lg space-y-4">
-      <PageHeader title="创建应用" description="为新的服务添加错误采集。" />
-      <LayerCard className="p-6">
-        <form onSubmit={submit} className="space-y-4">
-          <Field label="应用名称" required>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="API Gateway" />
-          </Field>
-          <Field label="应用 Slug" required>
-            <Input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="api-gateway" />
-          </Field>
-          <Button type="submit" variant="primary">
-            创建
-          </Button>
-        </form>
-      </LayerCard>
-      {result ? (
-        <LayerCard className="p-4">
-          <pre className="overflow-auto font-mono text-xs text-kumo-subtle">{result}</pre>
-        </LayerCard>
-      ) : null}
     </div>
   );
 }

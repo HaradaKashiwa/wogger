@@ -82,7 +82,6 @@ function pageLabel(pathname: string, orgHref: string, appHref?: string) {
   if (pathname === base || pathname === `${base}/`) return "概览";
   if (pathname.includes("/issues")) return "Issues";
   if (pathname.includes("/metrics")) return "指标";
-  if (pathname.includes("/apps/new")) return "创建应用";
   if (pathname.includes("/apps")) return "应用";
   if (pathname.includes("/settings")) return "设置";
   return "概览";
