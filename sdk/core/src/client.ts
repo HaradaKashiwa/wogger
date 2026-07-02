@@ -4,6 +4,7 @@ import { ingestUrl, parseDsn, type ParsedDsn } from "./dsn";
 import { buildEnvelope } from "./envelope";
 import type { ExceptionContext, RequestLike, WoggerUser } from "./exception";
 import { exceptionToEvent } from "./exception";
+import { DedupeTracker, RateLimiter, eventDedupeKey } from "./rate-limit";
 import type { StackParser } from "./stack";
 import { FetchTransport, type Transport } from "./transport";
 
@@ -14,6 +15,10 @@ export interface WoggerClientOptions {
   release?: string;
   platform?: string;
   sampleRate?: number;
+  /** Max events sent per minute for this client instance. */
+  rateLimitRpm?: number;
+  /** Suppress identical errors within this interval (ms). */
+  dedupeIntervalMs?: number;
   language?: string;
   runtimeVersion?: string;
   clientId?: string;
@@ -46,6 +51,8 @@ export class WoggerClient {
   protected readonly transport: Transport;
   protected readonly stackParser?: StackParser;
   protected readonly onSendError: (error: unknown) => void;
+  private readonly rateLimiter?: RateLimiter;
+  private readonly dedupeTracker?: DedupeTracker;
 
   readonly clientId: string;
   private user: WoggerUser | undefined;
@@ -65,6 +72,12 @@ export class WoggerClient {
     this.onSendError = options.onSendError ?? ((err) => {
       console.error("[wogger] failed to send event", err);
     });
+    if (options.rateLimitRpm != null && options.rateLimitRpm > 0) {
+      this.rateLimiter = new RateLimiter(options.rateLimitRpm);
+    }
+    if (options.dedupeIntervalMs != null && options.dedupeIntervalMs > 0) {
+      this.dedupeTracker = new DedupeTracker(options.dedupeIntervalMs);
+    }
     this.clientId = options.clientId ?? generateClientId();
   }
 
@@ -99,10 +112,22 @@ export class WoggerClient {
     });
   }
 
+  protected shouldSendEvent(event: ErrorEvent): boolean {
+    if (this.dedupeTracker && !this.dedupeTracker.tryAcquire(eventDedupeKey(event))) {
+      return false;
+    }
+    if (this.rateLimiter && !this.rateLimiter.tryAcquire()) {
+      return false;
+    }
+    return true;
+  }
+
   async captureExceptionAsync(error: unknown, context: CaptureContext = {}): Promise<ErrorEvent | null> {
     if (!this.shouldSample()) return null;
 
     const event = this.buildEvent(error, context);
+    if (!this.shouldSendEvent(event)) return null;
+
     await this.sendEvent(event);
     return event;
   }

@@ -2,6 +2,7 @@ import 'dsn.dart';
 import 'envelope.dart';
 import 'http_transport.dart';
 import 'id.dart';
+import 'rate_limit.dart';
 import 'transport.dart';
 import 'util.dart';
 
@@ -23,6 +24,8 @@ class WoggerOptions {
     String? language,
     String? runtimeVersion,
     double? sampleRate,
+    int? rateLimitRpm,
+    int? dedupeIntervalMs,
     String? clientId,
     SdkInfo? sdk,
     Transport? transport,
@@ -30,6 +33,8 @@ class WoggerOptions {
         language = language ?? 'dart',
         runtimeVersion = runtimeVersion ?? defaultRuntimeVersion(),
         sampleRate = sampleRate ?? 1,
+        rateLimitRpm = rateLimitRpm,
+        dedupeIntervalMs = dedupeIntervalMs,
         clientId = clientId ?? generateClientId(),
         sdk = sdk ?? const SdkInfo(name: 'wogger-dart', version: '0.1.0'),
         transport = transport ?? HttpTransport();
@@ -42,6 +47,8 @@ class WoggerOptions {
   final String language;
   final String runtimeVersion;
   final double sampleRate;
+  final int? rateLimitRpm;
+  final int? dedupeIntervalMs;
   final String clientId;
   final SdkInfo sdk;
   final Transport transport;
@@ -73,10 +80,14 @@ class WoggerClient {
     required this.language,
     required this.runtimeVersion,
     required this.sampleRate,
+    RateLimiter? rateLimiter,
+    DedupeTracker? dedupeTracker,
     required this.sdk,
     required this.transport,
     required this.clientId,
-  }) : _dsn = dsn;
+  })  : _dsn = dsn,
+        _rateLimiter = rateLimiter,
+        _dedupeTracker = dedupeTracker;
 
   factory WoggerClient(WoggerOptions options) {
     return WoggerClient._(
@@ -88,6 +99,12 @@ class WoggerClient {
       language: options.language,
       runtimeVersion: options.runtimeVersion,
       sampleRate: options.sampleRate,
+      rateLimiter: options.rateLimitRpm != null && options.rateLimitRpm! > 0
+          ? RateLimiter(options.rateLimitRpm!)
+          : null,
+      dedupeTracker: options.dedupeIntervalMs != null && options.dedupeIntervalMs! > 0
+          ? DedupeTracker(options.dedupeIntervalMs!)
+          : null,
       sdk: options.sdk,
       transport: options.transport,
       clientId: options.clientId,
@@ -95,6 +112,8 @@ class WoggerClient {
   }
 
   final ParsedDsn _dsn;
+  final RateLimiter? _rateLimiter;
+  final DedupeTracker? _dedupeTracker;
   final String secret;
   final String? environment;
   final String? release;
@@ -151,6 +170,18 @@ class WoggerClient {
     );
   }
 
+  bool _shouldSendEvent(ErrorEvent event) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (_dedupeTracker != null &&
+        !_dedupeTracker!.tryAcquire(eventDedupeKey(event), nowMs)) {
+      return false;
+    }
+    if (_rateLimiter != null && !_rateLimiter!.tryAcquire(nowMs)) {
+      return false;
+    }
+    return true;
+  }
+
   Future<void> captureException(
     Object error, {
     CaptureContext context = const CaptureContext(),
@@ -159,6 +190,9 @@ class WoggerClient {
       return;
     }
     final event = buildEvent(error, context);
+    if (!_shouldSendEvent(event)) {
+      return;
+    }
     await sendEvent(event);
   }
 
@@ -191,6 +225,8 @@ class WoggerClient {
       language: options.language,
       runtimeVersion: options.runtimeVersion,
       sampleRate: options.sampleRate,
+      rateLimitRpm: options.rateLimitRpm,
+      dedupeIntervalMs: options.dedupeIntervalMs,
       clientId: options.clientId,
       sdk: options.sdk,
       transport: transport,

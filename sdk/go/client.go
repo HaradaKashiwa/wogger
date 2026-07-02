@@ -21,8 +21,10 @@ type Options struct {
 	Platform        string
 	Language        string
 	RuntimeVersion  string
-	SampleRate      float64
-	ClientID        string
+	SampleRate       float64
+	RateLimitRpm     int
+	DedupeIntervalMs int64
+	ClientID         string
 	SDK             SDKInfo
 	Transport       Transport
 }
@@ -68,8 +70,10 @@ type Client struct {
 	platform       string
 	language       string
 	runtimeVersion string
-	sampleRate     float64
-	sdk            SDKInfo
+	sampleRate       float64
+	rateLimiter      *rateLimiter
+	dedupeTracker    *dedupeTracker
+	sdk              SDKInfo
 	transport      Transport
 	user           *User
 	ClientID       string
@@ -92,6 +96,8 @@ func New(opts Options) (*Client, error) {
 		language:       opts.Language,
 		runtimeVersion: opts.RuntimeVersion,
 		sampleRate:     opts.SampleRate,
+		rateLimiter:    newOptionalRateLimiter(opts.RateLimitRpm),
+		dedupeTracker:  newOptionalDedupeTracker(opts.DedupeIntervalMs),
 		sdk:            opts.SDK,
 		transport:      opts.Transport,
 		ClientID:       opts.ClientID,
@@ -182,6 +188,9 @@ func (c *Client) CaptureException(ctx context.Context, err error, capCtx Capture
 		return nil
 	}
 	event := c.BuildEvent(err, capCtx)
+	if !c.shouldSendEvent(event) {
+		return nil
+	}
 	return c.SendEvent(ctx, event)
 }
 
