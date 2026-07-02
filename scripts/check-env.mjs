@@ -2,7 +2,12 @@
 import { loadEnv } from "./load-env.mjs";
 
 const env = loadEnv();
-const required = ["D1_DATABASE_ID", "KV_NAMESPACE_ID", "INGEST_HOST"];
+const required = [
+  "CLOUDFLARE_ACCOUNT_ID",
+  "D1_DATABASE_ID",
+  "KV_NAMESPACE_ID",
+  "INGEST_HOST",
+];
 const missing = required.filter((key) => !env[key]?.trim());
 
 if (missing.length > 0) {

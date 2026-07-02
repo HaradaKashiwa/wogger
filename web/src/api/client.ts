@@ -33,6 +33,30 @@ export interface SetupStatus {
   access_enabled?: boolean;
 }
 
+export type IssueWithTimeline = import("@wogger/types").Issue & {
+  hourly_errors?: import("@wogger/types").ErrorTimelineBucket[];
+  errors_24h?: number;
+};
+
+export type AppWithTimeline = import("@wogger/types").Application & {
+  dsn: string;
+  hourly_errors?: import("@wogger/types").ErrorTimelineBucket[];
+  errors_24h?: number;
+};
+
+export interface OrgOverviewSummary {
+  errors_24h: number;
+  active_apps: number;
+  unresolved_issues: number;
+  timeline: import("@wogger/types").ErrorTimelineBucket[];
+}
+
+export interface MetricsTimelineResponse {
+  buckets: import("@wogger/types").ErrorTimelineBucket[];
+  hours: number;
+  total: number;
+}
+
 export const api = {
   getSetup() {
     return request<SetupStatus>("/api/setup");
@@ -50,20 +74,59 @@ export const api = {
     }>("/api/setup", { method: "POST", body: JSON.stringify(body) });
   },
   listIssues(org: string, app: string, params: URLSearchParams) {
-    return request<{ data: import("@wogger/types").Issue[]; has_more: boolean; cursor?: string }>(
-      `/api/orgs/${org}/apps/${app}/issues?${params}`,
-    );
+    if (!params.has("include_timeline")) params.set("include_timeline", "1");
+    return request<{
+      data: IssueWithTimeline[];
+      has_more: boolean;
+      cursor?: string;
+    }>(`/api/orgs/${org}/apps/${app}/issues?${params}`);
   },
   listOrgIssues(org: string, params: URLSearchParams) {
-    return request<{ data: (import("@wogger/types").Issue & { app_slug?: string })[]; has_more: boolean; cursor?: string }>(
-      `/api/orgs/${org}/issues?${params}`,
-    );
+    if (!params.has("include_timeline")) params.set("include_timeline", "1");
+    return request<{
+      data: (IssueWithTimeline & { app_slug?: string })[];
+      has_more: boolean;
+      cursor?: string;
+    }>(`/api/orgs/${org}/issues?${params}`);
   },
   getIssue(org: string, app: string, issueId: string) {
     return request<{
       issue: import("@wogger/types").Issue;
       events: import("@wogger/types").EventIndex[];
+      hourly_errors: import("@wogger/types").ErrorTimelineBucket[];
+      errors_24h: number;
     }>(`/api/orgs/${org}/apps/${app}/issues/${issueId}`);
+  },
+  updateIssueStatus(
+    org: string,
+    app: string,
+    issueId: string,
+    status: import("@wogger/types").IssueStatus,
+  ) {
+    return request<{ issue: import("@wogger/types").Issue }>(
+      `/api/orgs/${org}/apps/${app}/issues/${issueId}`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+    );
+  },
+  bulkUpdateIssueStatus(
+    org: string,
+    app: string,
+    issueIds: string[],
+    status: import("@wogger/types").IssueStatus,
+  ) {
+    return request<{
+      updated: number;
+      issue_ids: string[];
+      status: import("@wogger/types").IssueStatus;
+    }>(`/api/orgs/${org}/apps/${app}/issues`, {
+      method: "PATCH",
+      body: JSON.stringify({ issue_ids: issueIds, status }),
+    });
+  },
+  getAppMetricsTimeline(org: string, app: string, hours = 24) {
+    return request<MetricsTimelineResponse>(
+      `/api/orgs/${org}/apps/${app}/metrics/timeline?hours=${hours}`,
+    );
   },
   getEvent(org: string, app: string, eventId: string) {
     return request<{
@@ -71,10 +134,14 @@ export const api = {
       payload: import("@wogger/types").ErrorEvent | null;
     }>(`/api/orgs/${org}/apps/${app}/events/${eventId}`);
   },
-  listApps(org: string) {
-    return request<{ data: (import("@wogger/types").Application & { dsn: string })[] }>(
-      `/api/orgs/${org}/apps`,
-    );
+  listApps(org: string, params?: URLSearchParams) {
+    const search = params ?? new URLSearchParams();
+    const qs = search.toString();
+    return request<{
+      data: AppWithTimeline[];
+      hours?: number;
+      summary?: OrgOverviewSummary;
+    }>(`/api/orgs/${org}/apps${qs ? `?${qs}` : ""}`);
   },
   createApp(org: string, body: { slug: string; name: string; platform?: string }) {
     return request<{ app: import("@wogger/types").Application; dsn: string; dsn_secret_key: string }>(

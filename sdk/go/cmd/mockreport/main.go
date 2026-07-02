@@ -12,12 +12,18 @@ import (
 
 func main() {
 	live := flag.Bool("live", false, "send to real ingest instead of mock transport")
+	count := flag.Int("count", 1, "number of identical reports to send")
 	flag.Parse()
+
+	if *count < 1 {
+		exitErr(fmt.Errorf("count must be >= 1"))
+	}
 
 	dsn := envOr("WOGGER_DSN", "https://demo@localhost/acme-corp/web-checkout")
 	secret := envOr("WOGGER_SECRET", "demo-secret")
+	message := envOr("WOGGER_MESSAGE", "mock report from wogger-go")
 
-	reportErr := fmt.Errorf("mock report from wogger-go")
+	reportErr := fmt.Errorf("%s", message)
 	opts := wogger.Options{
 		DSN:         dsn,
 		Secret:      secret,
@@ -36,27 +42,45 @@ func main() {
 		}
 		client.SetUser(&wogger.User{ID: "user_mock", Email: "mock@example.com"})
 		capCtx.Tags["mode"] = "live"
-		if sendErr := client.CaptureException(context.Background(), reportErr, capCtx); sendErr != nil {
-			exitErr(sendErr)
+
+		for i := 0; i < *count; i++ {
+			capCtx.Tags["run"] = fmt.Sprintf("%d", i+1)
+			if sendErr := client.CaptureException(context.Background(), reportErr, capCtx); sendErr != nil {
+				exitErr(sendErr)
+			}
+			fmt.Printf("[wogger] live report sent %d/%d\n", i+1, *count)
 		}
-		fmt.Println("[wogger] live report sent")
+		if *count > 1 {
+			fmt.Printf("[wogger] done — expect 1 issue with event_count=%d\n", *count)
+		}
 		return
 	}
 
-	event, transport, mockErr := wogger.MockReport(reportErr, opts, capCtx)
-	if mockErr != nil {
-		exitErr(mockErr)
+	client, transport, newErr := wogger.NewWithMock(opts)
+	if newErr != nil {
+		exitErr(newErr)
+	}
+	capCtx.Tags["mode"] = "mock"
+
+	var lastEvent wogger.ErrorEvent
+	for i := 0; i < *count; i++ {
+		capCtx.Tags["run"] = fmt.Sprintf("%d", i+1)
+		event := client.BuildEvent(reportErr, capCtx)
+		if sendErr := client.SendEvent(context.Background(), event); sendErr != nil {
+			exitErr(sendErr)
+		}
+		lastEvent = event
 	}
 
-	capCtx.Tags["mode"] = "mock"
 	fmt.Println("[wogger] mock report captured (no network)")
-	summary, _ := json.MarshalIndent(map[string]string{
-		"event_id": event.EventID,
-		"message":  event.Message,
+	summary, _ := json.MarshalIndent(map[string]any{
+		"event_id": lastEvent.EventID,
+		"message":  lastEvent.Message,
+		"count":    len(transport.Calls),
 	}, "", "  ")
 	fmt.Println(string(summary))
 	fmt.Print("\n--- envelope ---\n\n")
-	fmt.Println(transport.Calls[0].Envelope.Body)
+	fmt.Println(transport.Calls[len(transport.Calls)-1].Envelope.Body)
 }
 
 func envOr(key, fallback string) string {

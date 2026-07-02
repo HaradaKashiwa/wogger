@@ -1,6 +1,13 @@
 import type { Application, Organization } from "@wogger/types";
 import { isAccessEnabled, requireAccess } from "./access";
 import {
+  errorsInTimeline,
+  parseTimelineHours,
+  queryAppsErrorTimelines,
+  queryOrgErrorTimeline,
+  queryOrgStats,
+} from "./metrics";
+import {
   authenticateOrgRequest,
   buildDsn,
   errorResponse,
@@ -249,6 +256,11 @@ async function listApps(
   const auth = await authenticateOrgRequest(env.DB, orgSlug, request, env);
   if (auth instanceof Response) return auth;
 
+  const url = new URL(request.url);
+  const includeTimeline = url.searchParams.get("include_timeline") === "1";
+  const includeSummary = url.searchParams.get("include_summary") === "1";
+  const timelineHours = parseTimelineHours(url.searchParams.get("hours"));
+
   const apps = await env.DB.prepare(
     `SELECT id, org_id, slug, name, platform, dsn_public_key, retention_days,
             sample_rate, rate_limit_rpm, status, created_at
@@ -263,7 +275,40 @@ async function listApps(
     dsn: buildDsn(host, app.dsn_public_key, orgSlug, app.slug),
   }));
 
-  return json({ data });
+  if (!includeTimeline) {
+    return json({ data });
+  }
+
+  const timelines = await queryAppsErrorTimelines(
+    env,
+    data.map((app) => app.id),
+    timelineHours,
+  );
+  const enriched = data.map((app) => ({
+    ...app,
+    hourly_errors: timelines[app.id] ?? [],
+    errors_24h: errorsInTimeline(timelines[app.id] ?? []),
+  }));
+
+  if (!includeSummary) {
+    return json({ data: enriched, hours: timelineHours });
+  }
+
+  const [timeline, stats] = await Promise.all([
+    queryOrgErrorTimeline(env, auth.org.id, timelineHours),
+    queryOrgStats(env, auth.org.id),
+  ]);
+
+  return json({
+    data: enriched,
+    hours: timelineHours,
+    summary: {
+      errors_24h: errorsInTimeline(timeline),
+      active_apps: stats.active_apps,
+      unresolved_issues: stats.unresolved_issues,
+      timeline,
+    },
+  });
 }
 
 async function createApp(

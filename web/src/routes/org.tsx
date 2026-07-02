@@ -3,43 +3,83 @@ import { Field } from "@cloudflare/kumo/components/field";
 import { Grid } from "@cloudflare/kumo/components/grid";
 import { Input } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
-import { Link } from "@cloudflare/kumo/components/link";
-import { Table } from "@cloudflare/kumo/components/table";
 import { Text } from "@cloudflare/kumo/components/text";
 import { useLoaderData } from "react-router";
 import { useState } from "react";
+import type { AppWithTimeline, IssueWithTimeline, OrgOverviewSummary } from "@/api/client";
+import { AppTable } from "@/components/AppTable";
+import { ErrorTimelineChart } from "@/components/ErrorTimelineChart";
 import { IssueTable } from "@/components/IssueTable";
 import { PageHeader } from "@/components/PageHeader";
 
+function StatCard({ label, value }: { label: string; value: string | number }) {
+  return (
+    <LayerCard className="p-4">
+      <Text variant="secondary" size="xs" DANGEROUS_className="uppercase tracking-wide">
+        {label}
+      </Text>
+      <Text variant="heading2" as="p" DANGEROUS_className="mt-2 tabular-nums">
+        {value}
+      </Text>
+    </LayerCard>
+  );
+}
+
 export function OrgOverviewPage() {
+  const { apps, summary, orgSlug } = useLoaderData() as {
+    apps: AppWithTimeline[];
+    summary: OrgOverviewSummary | undefined;
+    orgSlug: string;
+  };
+
+  if (!summary) {
+    return null;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="组织概览"
-        description="跨应用错误汇总与组织级指标。"
+        description="跨应用错误汇总与近 24 小时趋势。"
       />
+
       <Grid variant="3up" gap="base">
-        {["24h 错误", "活跃 App", "未解决 Issue"].map((label) => (
-          <LayerCard key={label} className="p-4">
-            <Text variant="secondary" size="xs" DANGEROUS_className="uppercase tracking-wide">
-              {label}
-            </Text>
-            <Text variant="heading2" as="p" DANGEROUS_className="mt-2">
-              —
-            </Text>
-          </LayerCard>
-        ))}
+        <StatCard label="24h 错误" value={summary.errors_24h} />
+        <StatCard label="活跃 App" value={summary.active_apps} />
+        <StatCard label="未解决 Issue" value={summary.unresolved_issues} />
       </Grid>
-      <Text variant="secondary" size="sm">
-        指标数据将来自 Analytics Engine SQL API（待接入 Query Worker 代理）。
-      </Text>
+
+      <LayerCard className="space-y-4 p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <Text variant="heading3" as="h2">
+            组织错误趋势（按小时）
+          </Text>
+          <Text variant="secondary" size="sm" DANGEROUS_className="tabular-nums">
+            近 24h 共 {summary.errors_24h} 次
+          </Text>
+        </div>
+        <ErrorTimelineChart buckets={summary.timeline} height={120} />
+      </LayerCard>
+
+      <div className="space-y-4">
+        <PageHeader
+          title="应用"
+          description="各应用近 24 小时错误趋势。"
+          actions={
+            <LinkButton href={`/o/${orgSlug}/apps`} variant="secondary">
+              查看全部
+            </LinkButton>
+          }
+        />
+        <AppTable apps={apps} orgSlug={orgSlug} showTimeline />
+      </div>
     </div>
   );
 }
 
 export function OrgIssuesPage() {
   const { issues, orgSlug } = useLoaderData() as {
-    issues: import("@wogger/types").Issue[];
+    issues: (IssueWithTimeline & { app_slug?: string })[];
     orgSlug: string;
   };
 
@@ -52,8 +92,9 @@ export function OrgIssuesPage() {
 }
 
 export function AppsPage() {
-  const { apps } = useLoaderData() as {
-    apps: import("@wogger/types").Application[];
+  const { apps, orgSlug } = useLoaderData() as {
+    apps: AppWithTimeline[];
+    orgSlug: string;
   };
 
   return (
@@ -67,44 +108,7 @@ export function AppsPage() {
           </LinkButton>
         }
       />
-      <Table layout="fixed">
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>名称</Table.Head>
-            <Table.Head className="w-40">Slug</Table.Head>
-            <Table.Head className="w-32">平台</Table.Head>
-            <Table.Head className="w-28">状态</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {apps.map((app) => (
-            <Table.Row key={app.id}>
-              <Table.Cell>
-                <Link href={`../a/${app.slug}`} variant="plain">
-                  <Text variant="body" size="sm" bold>
-                    {app.name}
-                  </Text>
-                </Link>
-              </Table.Cell>
-              <Table.Cell>
-                <Text variant="secondary" size="xs" DANGEROUS_className="font-mono">
-                  {app.slug}
-                </Text>
-              </Table.Cell>
-              <Table.Cell>
-                <Text variant="body" size="sm">
-                  {app.platform ?? "—"}
-                </Text>
-              </Table.Cell>
-              <Table.Cell>
-                <Text variant="body" size="sm">
-                  {app.status}
-                </Text>
-              </Table.Cell>
-            </Table.Row>
-          ))}
-        </Table.Body>
-      </Table>
+      <AppTable apps={apps} orgSlug={orgSlug} showTimeline />
     </div>
   );
 }

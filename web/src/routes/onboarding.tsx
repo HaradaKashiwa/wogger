@@ -6,6 +6,7 @@ import { Text } from "@cloudflare/kumo/components/text";
 import { useState } from "react";
 import { api, setOrgSlug as persistOrgSlug } from "@/api/client";
 import { CopyableId } from "@/components/CopyableId";
+import { ColorModeToggle } from "@/components/ColorModeToggle";
 
 function slugify(value: string): string {
   return value
@@ -60,7 +61,10 @@ export function OnboardingPage() {
 
   if (result) {
     return (
-      <div className="flex min-h-svh items-center justify-center bg-kumo-base px-4 py-16">
+      <div className="relative flex min-h-svh items-center justify-center bg-kumo-base px-4 py-16">
+        <div className="absolute right-4 top-4">
+          <ColorModeToggle />
+        </div>
         <div className="w-full max-w-xl space-y-6">
           <div className="space-y-2 text-center">
             <Text variant="heading2" as="h1">
@@ -89,7 +93,10 @@ export function OnboardingPage() {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-kumo-base px-4 py-16">
+    <div className="relative flex min-h-svh items-center justify-center bg-kumo-base px-4 py-16">
+      <div className="absolute right-4 top-4">
+        <ColorModeToggle />
+      </div>
       <div className="w-full max-w-xl space-y-6">
         <div className="space-y-2 text-center">
           <Text variant="heading2" as="h1">

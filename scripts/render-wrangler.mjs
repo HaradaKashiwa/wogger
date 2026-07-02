@@ -8,12 +8,6 @@ const env = loadEnv();
 const outDir = path.join(ROOT, "server", ".deploy");
 const schema = "../node_modules/wrangler/config-schema.json";
 
-function isTruthy(value) {
-  if (value == null) return false;
-  const v = String(value).trim().toLowerCase();
-  return v === "1" || v === "true" || v === "yes" || v === "on";
-}
-
 function routes(domain) {
   if (!domain?.trim()) return undefined;
   const host = domain.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
@@ -53,13 +47,6 @@ write("wrangler.jsonc", {
   ],
   kv_namespaces: [{ binding: "APP_CACHE", id: env.KV_NAMESPACE_ID }],
   r2_buckets: [{ binding: "ERRORS", bucket_name: env.R2_BUCKET || "wogger-errors" }],
-  ...(isTruthy(env.AE_ENABLED)
-    ? {
-        analytics_engine_datasets: [
-          { binding: "WOGGER_METRICS", dataset: env.AE_DATASET || "wogger_errors" },
-        ],
-      }
-    : {}),
   vars: {
     INGEST_HOST: env.INGEST_HOST,
   },

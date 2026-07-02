@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { Outlet, useLocation, useNavigate, useParams, useRouteLoaderData } from "react-router";
 import { AppBreadcrumbs } from "@/components/AppBreadcrumbs";
+import { ColorModeToggle } from "@/components/ColorModeToggle";
 
 type AppLayoutData = { apps: Application[] };
 
@@ -158,7 +159,7 @@ function AppSidebar({
 
   return (
     <Sidebar>
-      <Sidebar.Header>
+      <Sidebar.Header className="wogger-shell-header border-b border-kumo-line px-2">
         {appSlug ? (
           <AppSidebarHeader
             orgSlug={orgSlug}
@@ -167,14 +168,14 @@ function AppSidebar({
             pathname={pathname}
           />
         ) : (
-          <>
-            <Text variant="heading3" as="span" DANGEROUS_className="truncate">
+          <div className="flex min-w-0 flex-col justify-center gap-0 leading-tight">
+            <Text variant="heading3" as="span" truncate DANGEROUS_className="text-sm leading-tight">
               Wogger
             </Text>
-            <Text variant="secondary" size="xs" truncate DANGEROUS_className="truncate">
+            <Text variant="secondary" size="xs" truncate DANGEROUS_className="leading-tight">
               {orgSlug}
             </Text>
-          </>
+          </div>
         )}
       </Sidebar.Header>
 
@@ -209,7 +210,10 @@ export function AppShell() {
 
   if (!orgSlug) {
     return (
-      <main className="min-h-svh bg-kumo-base px-6 py-6">
+      <main className="relative min-h-svh bg-kumo-base px-6 py-6">
+        <div className="absolute right-4 top-4">
+          <ColorModeToggle />
+        </div>
         <Outlet />
       </main>
     );
@@ -226,9 +230,10 @@ export function AppShell() {
           />
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex h-14 shrink-0 items-center gap-3 border-b border-kumo-line bg-kumo-elevated px-4 md:px-6">
+            <header className="wogger-shell-header gap-3 border-b border-kumo-line bg-kumo-elevated px-4 md:px-6">
               <Sidebar.Trigger className="md:hidden" />
               <div className="min-w-0 flex-1" />
+              <ColorModeToggle />
               <Text variant="secondary" size="xs" DANGEROUS_className="hidden sm:block">
                 Developer Tool
               </Text>

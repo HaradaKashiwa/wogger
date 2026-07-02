@@ -12,6 +12,7 @@ import {
   deriveIssueTitle,
 } from "./fingerprint";
 import { enrichClientMeta } from "./client-meta";
+import { hourBucketTs, recordHourlyStats } from "./metrics";
 import {
   buildR2Key,
   errorResponse,
@@ -31,7 +32,6 @@ export async function handleIngest(
   const match = path.match(/^\/api\/([^/]+)\/([^/]+)\/store\/?$/);
   if (request.method !== "POST" || !match) return null;
 
-  const started = Date.now();
   const orgSlug = decodeURIComponent(match[1]!);
   const appSlug = decodeURIComponent(match[2]!);
 
@@ -78,7 +78,6 @@ export async function handleIngest(
         fingerprint,
         r2Key,
         tsMs,
-        ingestLatencyMs: Date.now() - started,
       }),
     );
 
@@ -118,7 +117,6 @@ interface PersistArgs {
   fingerprint: string;
   r2Key: string;
   tsMs: number;
-  ingestLatencyMs: number;
 }
 
 async function persistEvent(
@@ -131,6 +129,7 @@ async function persistEvent(
   const title = deriveIssueTitle(event);
   const culprit = deriveCulprit(event);
   const level = event.level ?? "error";
+  const userKey = event.user_id ?? meta.client_id ?? null;
 
   const writes: Promise<unknown>[] = [];
 
@@ -138,79 +137,82 @@ async function persistEvent(
     writes.push(env.ERRORS.put(args.r2Key, JSON.stringify(event)));
   }
 
-  writes.push(
-    env.DB.batch([
+  const batch: D1PreparedStatement[] = [
+    env.DB.prepare(
+      `INSERT INTO issues
+        (id, org_id, app_id, fingerprint, title, culprit, level, first_seen, last_seen, event_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+       ON CONFLICT (app_id, fingerprint) DO UPDATE SET
+         last_seen = excluded.last_seen,
+         event_count = event_count + 1,
+         title = excluded.title,
+         culprit = excluded.culprit,
+         level = excluded.level,
+         status = CASE WHEN status = 'resolved' THEN 'unresolved' ELSE status END`,
+    ).bind(
+      args.issueId,
+      app.org_id,
+      app.id,
+      args.fingerprint,
+      title,
+      culprit,
+      level,
+      args.tsMs,
+      args.tsMs,
+    ),
+    env.DB.prepare(
+      `INSERT INTO events
+        (id, org_id, app_id, issue_id, r2_key, timestamp, environment, release,
+         platform, level, message, request_url, user_id, client_id,
+         client_ip, runtime, os_name, os_version, browser_name, browser_version,
+         device, locale, user_agent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      args.eventId,
+      app.org_id,
+      app.id,
+      args.issueId,
+      args.r2Key,
+      args.tsMs,
+      event.environment ?? null,
+      event.release ?? null,
+      event.platform ?? null,
+      level,
+      event.message ?? null,
+      event.request?.url ?? null,
+      event.user_id ?? null,
+      meta.client_id,
+      meta.client_ip,
+      meta.runtime,
+      meta.os_name,
+      meta.os_version,
+      meta.browser_name,
+      meta.browser_version,
+      meta.device,
+      meta.locale,
+      meta.user_agent,
+    ),
+  ];
+
+  if (userKey) {
+    batch.push(
       env.DB.prepare(
-        `INSERT INTO issues
-          (id, org_id, app_id, fingerprint, title, culprit, level, first_seen, last_seen, event_count)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-         ON CONFLICT (app_id, fingerprint) DO UPDATE SET
-           last_seen = excluded.last_seen,
-           event_count = event_count + 1,
-           title = excluded.title,
-           culprit = excluded.culprit,
-           level = excluded.level`,
-      ).bind(
-        args.issueId,
-        app.org_id,
-        app.id,
-        args.fingerprint,
-        title,
-        culprit,
-        level,
-        args.tsMs,
-        args.tsMs,
-      ),
-      env.DB.prepare(
-        `INSERT INTO events
-          (id, org_id, app_id, issue_id, r2_key, timestamp, environment, release,
-           platform, level, message, request_url, user_id, client_id,
-           client_ip, runtime, os_name, os_version, browser_name, browser_version,
-           device, locale, user_agent)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        args.eventId,
-        app.org_id,
-        app.id,
-        args.issueId,
-        args.r2Key,
-        args.tsMs,
-        event.environment ?? null,
-        event.release ?? null,
-        event.platform ?? null,
-        level,
-        event.message ?? null,
-        event.request?.url ?? null,
-        event.user_id ?? null,
-        meta.client_id,
-        meta.client_ip,
-        meta.runtime,
-        meta.os_name,
-        meta.os_version,
-        meta.browser_name,
-        meta.browser_version,
-        meta.device,
-        meta.locale,
-        meta.user_agent,
-      ),
-    ]),
+        `INSERT OR IGNORE INTO issue_users (issue_id, user_key) VALUES (?, ?)`,
+      ).bind(args.issueId, userKey),
+    );
+  }
+
+  batch.push(
+    env.DB.prepare(
+      `UPDATE issues SET user_count = (
+         SELECT COUNT(*) FROM issue_users WHERE issue_id = ?
+       ) WHERE id = ?`,
+    ).bind(args.issueId, args.issueId),
   );
 
-  if (env.WOGGER_METRICS) {
-    env.WOGGER_METRICS.writeDataPoint({
-      blobs: [
-        app.org_id,
-        app.slug,
-        event.environment ?? "unknown",
-        level,
-        event.exception?.type ?? "Error",
-        event.platform ?? "unknown",
-        event.release ?? "unknown",
-      ],
-      doubles: [1, args.ingestLatencyMs],
-      indexes: [`${app.org_id}:${app.id}`],
-    });
-  }
+  batch.push(...recordHourlyStats(env, app.id, args.issueId, hourBucketTs(args.tsMs)));
+
+  writes.push(env.DB.batch(batch));
 
   await Promise.all(writes);
 }

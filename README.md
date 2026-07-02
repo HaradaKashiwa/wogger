@@ -64,7 +64,6 @@ make deploy   # 构建 Web + 迁移 + 发布单一 Worker（含 Dashboard 静态
 | `WORKER_URL` | `make deploy` 自动写入 |
 | `ACCESS_TEAM_DOMAIN` / `ACCESS_AUD` | 可选 Zero Trust |
 | `DOMAIN` | 可选自定义域名 route（留空则仅 `*.workers.dev`） |
-| `AE_ENABLED=1` | 可选 Analytics Engine 指标（需先在 Dashboard 启用） |
 
 ## 本地开发
 

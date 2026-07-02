@@ -27,10 +27,6 @@
 
   "r2_buckets": [{ "binding": "ERRORS", "bucket_name": "wogger-errors" }],
 
-  "analytics_engine_datasets": [
-    { "binding": "WOGGER_METRICS", "dataset": "wogger_errors" }
-  ],
-
   "vars": {
     "INGEST_HOST": "localhost:8787"
   }

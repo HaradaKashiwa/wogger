@@ -24,6 +24,26 @@ import {
 import "@/styles/app.css";
 import "@/providers/theme";
 
+async function orgAppsLoader(orgSlug: string, includeSummary: boolean) {
+  const params = new URLSearchParams({ include_timeline: "1" });
+  if (includeSummary) params.set("include_summary", "1");
+  const res = await api.listApps(orgSlug, params);
+  return {
+    apps: res.data,
+    summary: res.summary,
+    orgSlug,
+  };
+}
+
+async function appMetricsLoader({
+  params,
+}: {
+  params: { orgSlug?: string; appSlug?: string };
+}) {
+  const metrics = await api.getAppMetricsTimeline(params.orgSlug!, params.appSlug!);
+  return { metrics };
+}
+
 async function rootLoader() {
   const setup = await api.getSetup();
   if (!setup.ready) {
@@ -54,7 +74,11 @@ const router = createBrowserRouter([
     path: "/o/:orgSlug",
     element: <AppShell />,
     children: [
-      { index: true, element: <OrgOverviewPage /> },
+      {
+        index: true,
+        loader: async ({ params }) => orgAppsLoader(params.orgSlug!, true),
+        element: <OrgOverviewPage />,
+      },
       {
         path: "issues",
         loader: async ({ params }) => {
@@ -66,10 +90,7 @@ const router = createBrowserRouter([
       },
       {
         path: "apps",
-        loader: async ({ params }) => {
-          const res = await api.listApps(params.orgSlug!);
-          return { apps: res.data };
-        },
+        loader: async ({ params }) => orgAppsLoader(params.orgSlug!, false),
         element: <AppsPage />,
       },
       {
@@ -89,7 +110,7 @@ const router = createBrowserRouter([
     },
     element: <AppShell />,
     children: [
-      { index: true, element: <AppOverviewPage /> },
+      { index: true, loader: appMetricsLoader, element: <AppOverviewPage /> },
       {
         path: "issues",
         loader: async ({ params, request }) => {
@@ -116,7 +137,7 @@ const router = createBrowserRouter([
         },
         element: <EventDetailPage />,
       },
-      { path: "metrics", element: <MetricsPage /> },
+      { path: "metrics", loader: appMetricsLoader, element: <MetricsPage /> },
       {
         path: "settings",
         loader: async ({ params }) => {

@@ -42,8 +42,8 @@ Or run the CLI:
 # Mock mode (default)
 go run ./cmd/mockreport
 
-# Live ingest
-WOGGER_DSN=... WOGGER_SECRET=... go run ./cmd/mockreport -live
+# Live ingest, 5 identical reports (issue stacking)
+WOGGER_DSN=... WOGGER_SECRET=... go run ./cmd/mockreport -live -count 5
 ```
 
 ## Tests

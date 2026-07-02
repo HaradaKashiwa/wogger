@@ -37,6 +37,15 @@ export interface Issue {
   first_seen: number;
   last_seen: number;
   event_count: number;
+  /** Distinct users (user_id, or client_id when no user_id). */
+  user_count: number;
+}
+
+/** Hourly error count bucket (Analytics Engine timeline). */
+export interface ErrorTimelineBucket {
+  /** ISO 8601 hour start (UTC). */
+  hour: string;
+  count: number;
 }
 
 export interface EventIndex {

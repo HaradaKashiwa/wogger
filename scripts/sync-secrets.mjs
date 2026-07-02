@@ -7,15 +7,23 @@ import { requireAccountId, wranglerProcessEnv } from "./wrangler-env.mjs";
 requireAccountId();
 
 const env = loadEnv();
-if (!env.ACCESS_TEAM_DOMAIN?.trim() || !env.ACCESS_AUD?.trim()) {
-  console.log("⊘ Zero Trust not configured — skipping secrets");
+const secrets = [];
+
+if (env.ACCESS_TEAM_DOMAIN?.trim() && env.ACCESS_AUD?.trim()) {
+  secrets.push(
+    { name: "ACCESS_TEAM_DOMAIN", value: env.ACCESS_TEAM_DOMAIN.trim() },
+    { name: "ACCESS_AUD", value: env.ACCESS_AUD.trim() },
+  );
+}
+
+if (secrets.length === 0) {
+  console.log("No Worker secrets to sync (set ACCESS_TEAM_DOMAIN + ACCESS_AUD for Zero Trust)");
   process.exit(0);
 }
 
-console.log("Syncing Zero Trust secrets…");
+console.log("Syncing Worker secrets…");
 
-for (const name of ["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]) {
-  const value = env[name];
+for (const { name, value } of secrets) {
   const r = spawnSync(
     "pnpm",
     ["exec", "wrangler", "secret", "put", name, "-c", ".deploy/wrangler.jsonc"],

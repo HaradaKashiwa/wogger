@@ -6,7 +6,6 @@ export interface Env extends AccessEnv {
   DB: D1Database;
   ERRORS?: R2Bucket;
   APP_CACHE?: KVNamespace;
-  WOGGER_METRICS?: AnalyticsEngineDataset;
   INGEST_HOST?: string;
   ASSETS: Fetcher;
 }
