@@ -8,7 +8,11 @@
 wogger/
 ├── server/          # 单一 Worker（API + 静态 Dashboard）
 ├── web/             # React Dashboard 源码（构建到 web/dist）
-├── sdk/             # @wogger/workers SDK
+├── sdk/
+│   ├── core/        # @wogger/sdk-core（TS 共享核心 + MockTransport）
+│   ├── workers/     # @wogger/workers（Cloudflare Workers）
+│   ├── node/        # @wogger/node（Node.js）
+│   └── go/          # Go SDK
 └── packages/types/  # 共享类型
 ```
 

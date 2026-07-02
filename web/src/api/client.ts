@@ -72,7 +72,7 @@ export const api = {
     }>(`/api/orgs/${org}/apps/${app}/events/${eventId}`);
   },
   listApps(org: string) {
-    return request<{ data: import("@wogger/types").Application[] }>(
+    return request<{ data: (import("@wogger/types").Application & { dsn: string })[] }>(
       `/api/orgs/${org}/apps`,
     );
   },

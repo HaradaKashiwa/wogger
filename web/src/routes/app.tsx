@@ -228,14 +228,18 @@ export function MetricsPage() {
 }
 
 export function AppSettingsPage() {
-  const { app } = useLoaderData() as { app: import("@wogger/types").Application };
+  const { app } = useLoaderData() as {
+    app: import("@wogger/types").Application & { dsn: string };
+  };
   const { orgSlug, appSlug } = useParams();
+  const [dsn, setDsn] = useState(app.dsn);
   const [message, setMessage] = useState<string | null>(null);
 
   async function rotateDsn() {
     if (!orgSlug || !appSlug) return;
     const { api } = await import("@/api/client");
     const res = await api.rotateDsn(orgSlug, appSlug);
+    setDsn(res.dsn);
     setMessage(`新 Secret: ${res.dsn_secret_key}`);
   }
 
@@ -247,9 +251,7 @@ export function AppSettingsPage() {
         <Text variant="heading3" as="h2">
           DSN
         </Text>
-        <CopyableId
-          value={`https://${app.dsn_public_key}@ingest/${orgSlug}/${appSlug}`}
-        />
+        <CopyableId value={dsn} />
       </LayerCard>
 
       <LayerCard className="space-y-3 p-4">

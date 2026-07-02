@@ -2,4 +2,4 @@ packages:
   - "packages/*"
   - "server"
   - "web"
-  - "sdk"
+  - "sdk/*"

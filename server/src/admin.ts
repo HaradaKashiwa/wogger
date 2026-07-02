@@ -257,7 +257,13 @@ async function listApps(
     .bind(auth.org.id)
     .all<Omit<Application, "dsn_secret_key">>();
 
-  return json({ data: apps.results ?? [] });
+  const host = env.INGEST_HOST ?? "localhost:8787";
+  const data = (apps.results ?? []).map((app) => ({
+    ...app,
+    dsn: buildDsn(host, app.dsn_public_key, orgSlug, app.slug),
+  }));
+
+  return json({ data });
 }
 
 async function createApp(
