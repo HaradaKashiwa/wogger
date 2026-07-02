@@ -234,9 +234,6 @@ export function AppShell() {
               <Sidebar.Trigger className="md:hidden" />
               <div className="min-w-0 flex-1" />
               <ColorModeToggle />
-              <Text variant="secondary" size="xs" DANGEROUS_className="hidden sm:block">
-                Developer Tool
-              </Text>
             </header>
 
             <main className="flex-1 overflow-auto">
