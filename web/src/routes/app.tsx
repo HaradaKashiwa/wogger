@@ -1,4 +1,4 @@
-import { Button } from "@cloudflare/kumo/components/button";
+import { Button, LinkButton } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
@@ -13,22 +13,57 @@ import { IssueTable } from "@/components/IssueTable";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { StackTrace } from "@/components/StackTrace";
+import {
+  MetricsBreakdownCard,
+  MetricsStatGrid,
+  MetricsTopIssuesCard,
+} from "@/components/MetricsBreakdown";
+import { Grid } from "@cloudflare/kumo/components/grid";
 import { ErrorTimelineChart } from "@/components/ErrorTimelineChart";
 import { EventList } from "@/components/EventList";
-import type { IssueWithTimeline, MetricsTimelineResponse } from "@/api/client";
+import type { AppMetricsSummary, IssueWithTimeline } from "@/api/client";
 import type { ErrorEvent, EventIndex, Issue, IssueStatus } from "@wogger/types";
 import { api } from "@/api/client";
 
 export function AppOverviewPage() {
-  const { metrics } = useLoaderData() as { metrics: MetricsTimelineResponse };
+  const { orgSlug, appSlug } = useParams();
+  const { summary, issues } = useLoaderData() as {
+    summary: AppMetricsSummary;
+    issues: IssueWithTimeline[];
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="应用概览"
-        description="近 24 小时应用级错误趋势（D1 小时聚合）。"
+        description="近 24 小时错误趋势与未解决 Issue 摘要。"
       />
-      <MetricsTimelineCard metrics={metrics} />
+
+      <MetricsTimelineCard summary={summary} />
+
+      <div className="space-y-4">
+        <PageHeader
+          title="未解决 Issues"
+          description={
+            summary.unresolved_issues > issues.length
+              ? `显示最近 ${issues.length} 个，共 ${summary.unresolved_issues} 个未解决。`
+              : `共 ${summary.unresolved_issues} 个未解决，按最后出现时间排序。`
+          }
+          actions={
+            orgSlug && appSlug ? (
+              <LinkButton href={`/o/${orgSlug}/a/${appSlug}/issues`} variant="secondary">
+                查看全部
+              </LinkButton>
+            ) : null
+          }
+        />
+        <IssueTable
+          issues={issues}
+          orgSlug={orgSlug}
+          appSlug={appSlug}
+          showIndicator={false}
+        />
+      </div>
     </div>
   );
 }
@@ -381,17 +416,67 @@ export function EventDetailPage() {
 }
 
 export function MetricsPage() {
-  const { metrics } = useLoaderData() as { metrics: MetricsTimelineResponse };
+  const { orgSlug, appSlug } = useParams();
+  const { summary } = useLoaderData() as { summary: AppMetricsSummary };
+  const [params, setParams] = useSearchParams();
+  const hours = Number(params.get("hours") ?? summary.hours);
+
+  const rangeTabs = [
+    { value: "24", label: "24 小时" },
+    { value: "72", label: "3 天" },
+    { value: "168", label: "7 天" },
+  ];
+
+  if (!orgSlug || !appSlug) return null;
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="指标" description="近 24 小时错误趋势（D1 小时聚合）。" />
-      <MetricsTimelineCard metrics={metrics} />
+    <div className="space-y-6">
+      <PageHeader
+        title="指标"
+        description="错误趋势与维度分布（基于 D1 事件索引）。"
+      />
+      <Tabs
+        variant="underline"
+        value={String(hours)}
+        onValueChange={(value) => {
+          const next = new URLSearchParams(params);
+          if (value === "24") next.delete("hours");
+          else next.set("hours", value);
+          setParams(next);
+        }}
+        tabs={rangeTabs}
+      />
+      <MetricsStatGrid
+        total={summary.total}
+        previousTotal={summary.previous_total}
+        affectedUsers={summary.affected_users}
+        newIssues={summary.new_issues}
+        unresolvedIssues={summary.unresolved_issues}
+        hours={summary.hours}
+      />
+      <MetricsTimelineCard summary={summary} />
+      <MetricsTopIssuesCard
+        issues={summary.top_issues}
+        orgSlug={orgSlug}
+        appSlug={appSlug}
+        total={summary.total}
+      />
+      <Grid variant="2up" gap="base">
+        <MetricsBreakdownCard title="Level" items={summary.by_level} total={summary.total} />
+        <MetricsBreakdownCard title="Environment" items={summary.by_environment} total={summary.total} />
+        <MetricsBreakdownCard title="Release" items={summary.by_release} total={summary.total} />
+        <MetricsBreakdownCard title="Platform" items={summary.by_platform} total={summary.total} />
+        <MetricsBreakdownCard title="Runtime" items={summary.by_runtime} total={summary.total} />
+        <MetricsBreakdownCard title="OS" items={summary.by_os} total={summary.total} />
+        <MetricsBreakdownCard title="Browser" items={summary.by_browser} total={summary.total} />
+        <MetricsBreakdownCard title="Device" items={summary.by_device} total={summary.total} />
+      </Grid>
+      <MetricsBreakdownCard title="Top URL" items={summary.by_url} total={summary.total} />
     </div>
   );
 }
 
-function MetricsTimelineCard({ metrics }: { metrics: MetricsTimelineResponse }) {
+function MetricsTimelineCard({ summary }: { summary: AppMetricsSummary }) {
   return (
     <LayerCard className="space-y-4 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -399,10 +484,10 @@ function MetricsTimelineCard({ metrics }: { metrics: MetricsTimelineResponse }) 
           错误趋势（按小时）
         </Text>
         <Text variant="secondary" size="sm" DANGEROUS_className="tabular-nums">
-          近 {metrics.hours}h 共 {metrics.total} 次
+          近 {summary.hours}h 共 {summary.total} 次
         </Text>
       </div>
-      <ErrorTimelineChart buckets={metrics.buckets} height={120} />
+      <ErrorTimelineChart buckets={summary.buckets} height={120} />
     </LayerCard>
   );
 }

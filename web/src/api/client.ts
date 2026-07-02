@@ -57,6 +57,8 @@ export interface MetricsTimelineResponse {
   total: number;
 }
 
+export type AppMetricsSummary = import("@wogger/types").AppMetricsSummary;
+
 export const api = {
   getSetup() {
     return request<SetupStatus>("/api/setup");
@@ -126,6 +128,11 @@ export const api = {
   getAppMetricsTimeline(org: string, app: string, hours = 24) {
     return request<MetricsTimelineResponse>(
       `/api/orgs/${org}/apps/${app}/metrics/timeline?hours=${hours}`,
+    );
+  },
+  getAppMetricsSummary(org: string, app: string, hours = 24) {
+    return request<AppMetricsSummary>(
+      `/api/orgs/${org}/apps/${app}/metrics/summary?hours=${hours}`,
     );
   },
   getEvent(org: string, app: string, eventId: string) {

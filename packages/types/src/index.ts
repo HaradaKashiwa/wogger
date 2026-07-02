@@ -48,6 +48,37 @@ export interface ErrorTimelineBucket {
   count: number;
 }
 
+export interface MetricsBreakdownItem {
+  key: string;
+  count: number;
+}
+
+export interface MetricsTopIssue {
+  id: string;
+  title: string;
+  count: number;
+}
+
+export interface AppMetricsSummary {
+  hours: number;
+  total: number;
+  previous_total: number;
+  affected_users: number;
+  new_issues: number;
+  unresolved_issues: number;
+  buckets: ErrorTimelineBucket[];
+  by_level: MetricsBreakdownItem[];
+  by_environment: MetricsBreakdownItem[];
+  by_release: MetricsBreakdownItem[];
+  by_platform: MetricsBreakdownItem[];
+  by_runtime: MetricsBreakdownItem[];
+  by_os: MetricsBreakdownItem[];
+  by_browser: MetricsBreakdownItem[];
+  by_device: MetricsBreakdownItem[];
+  by_url: MetricsBreakdownItem[];
+  top_issues: MetricsTopIssue[];
+}
+
 export interface EventIndex {
   id: string;
   org_id: string;

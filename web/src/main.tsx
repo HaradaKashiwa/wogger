@@ -35,13 +35,34 @@ async function orgAppsLoader(orgSlug: string, includeSummary: boolean) {
   };
 }
 
-async function appMetricsLoader({
+async function appOverviewLoader({
   params,
 }: {
   params: { orgSlug?: string; appSlug?: string };
 }) {
-  const metrics = await api.getAppMetricsTimeline(params.orgSlug!, params.appSlug!);
-  return { metrics };
+  const search = new URLSearchParams({ status: "unresolved", limit: "10" });
+  const [summary, issuesRes] = await Promise.all([
+    api.getAppMetricsSummary(params.orgSlug!, params.appSlug!, 24),
+    api.listIssues(params.orgSlug!, params.appSlug!, search),
+  ]);
+  return { summary, issues: issuesRes.data };
+}
+
+async function appMetricsLoader({
+  params,
+  request,
+}: {
+  params: { orgSlug?: string; appSlug?: string };
+  request: Request;
+}) {
+  const url = new URL(request.url);
+  const hours = Number(url.searchParams.get("hours") ?? 24);
+  const summary = await api.getAppMetricsSummary(
+    params.orgSlug!,
+    params.appSlug!,
+    Number.isFinite(hours) ? hours : 24,
+  );
+  return { summary };
 }
 
 async function rootLoader() {
@@ -115,7 +136,7 @@ const router = createBrowserRouter([
     },
     element: <AppShell />,
     children: [
-      { index: true, loader: appMetricsLoader, element: <AppOverviewPage /> },
+      { index: true, loader: appOverviewLoader, element: <AppOverviewPage /> },
       {
         path: "issues",
         loader: async ({ params, request }) => {

@@ -1,4 +1,4 @@
-import type { ErrorTimelineBucket } from "@wogger/types";
+import type { AppMetricsSummary, ErrorTimelineBucket, MetricsBreakdownItem, MetricsTopIssue } from "@wogger/types";
 import type { Env } from "./lib";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -213,5 +213,154 @@ export async function queryOrgStats(
   return {
     active_apps: row?.active_apps ?? 0,
     unresolved_issues: row?.unresolved_issues ?? 0,
+  };
+}
+
+const EVENT_BREAKDOWN_COLUMNS = [
+  "level",
+  "environment",
+  "release",
+  "platform",
+  "runtime",
+  "os_name",
+  "browser_name",
+  "device",
+  "request_url",
+] as const;
+
+async function queryEventBreakdown(
+  env: Env,
+  appId: string,
+  sinceMs: number,
+  column: (typeof EVENT_BREAKDOWN_COLUMNS)[number],
+  limit = 10,
+): Promise<MetricsBreakdownItem[]> {
+  const result = await env.DB.prepare(
+    `SELECT COALESCE(${column}, 'unknown') AS key, COUNT(*) AS count
+     FROM events
+     WHERE app_id = ? AND timestamp >= ?
+     GROUP BY COALESCE(${column}, 'unknown')
+     ORDER BY count DESC
+     LIMIT ?`,
+  )
+    .bind(appId, sinceMs, limit)
+    .all<MetricsBreakdownItem>();
+
+  return result.results ?? [];
+}
+
+async function queryTopIssues(
+  env: Env,
+  appId: string,
+  sinceMs: number,
+  limit = 10,
+): Promise<MetricsTopIssue[]> {
+  const result = await env.DB.prepare(
+    `SELECT e.issue_id AS id, i.title, COUNT(*) AS count
+     FROM events e
+     JOIN issues i ON i.id = e.issue_id
+     WHERE e.app_id = ? AND e.timestamp >= ?
+     GROUP BY e.issue_id
+     ORDER BY count DESC
+     LIMIT ?`,
+  )
+    .bind(appId, sinceMs, limit)
+    .all<MetricsTopIssue>();
+
+  return result.results ?? [];
+}
+
+async function queryPreviousPeriodTotal(
+  env: Env,
+  appId: string,
+  hours: number,
+): Promise<number> {
+  const currentSince = sinceHourTs(hours);
+  const previousSince = currentSince - hours * HOUR_MS;
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(count), 0) AS total
+     FROM app_hourly
+     WHERE app_id = ? AND hour_ts >= ? AND hour_ts < ?`,
+  )
+    .bind(appId, previousSince, currentSince)
+    .first<{ total: number }>();
+
+  return row?.total ?? 0;
+}
+
+export async function queryAppMetricsSummary(
+  env: Env,
+  appId: string,
+  hours = 24,
+): Promise<AppMetricsSummary> {
+  const sinceMs = Date.now() - hours * HOUR_MS;
+
+  const [
+    buckets,
+    previousTotal,
+    affectedUsers,
+    newIssues,
+    unresolvedIssues,
+    byLevel,
+    byEnvironment,
+    byRelease,
+    byPlatform,
+    byRuntime,
+    byOs,
+    byBrowser,
+    byDevice,
+    byUrl,
+    topIssues,
+  ] = await Promise.all([
+    queryAppErrorTimeline(env, appId, hours),
+    queryPreviousPeriodTotal(env, appId, hours),
+    env.DB.prepare(
+      `SELECT COUNT(DISTINCT COALESCE(user_id, client_id)) AS count
+       FROM events
+       WHERE app_id = ? AND timestamp >= ?
+         AND COALESCE(user_id, client_id) IS NOT NULL`,
+    )
+      .bind(appId, sinceMs)
+      .first<{ count: number }>(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS count FROM issues WHERE app_id = ? AND first_seen >= ?`,
+    )
+      .bind(appId, sinceMs)
+      .first<{ count: number }>(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS count FROM issues WHERE app_id = ? AND status = 'unresolved'`,
+    )
+      .bind(appId)
+      .first<{ count: number }>(),
+    queryEventBreakdown(env, appId, sinceMs, "level"),
+    queryEventBreakdown(env, appId, sinceMs, "environment"),
+    queryEventBreakdown(env, appId, sinceMs, "release"),
+    queryEventBreakdown(env, appId, sinceMs, "platform"),
+    queryEventBreakdown(env, appId, sinceMs, "runtime"),
+    queryEventBreakdown(env, appId, sinceMs, "os_name"),
+    queryEventBreakdown(env, appId, sinceMs, "browser_name"),
+    queryEventBreakdown(env, appId, sinceMs, "device"),
+    queryEventBreakdown(env, appId, sinceMs, "request_url"),
+    queryTopIssues(env, appId, sinceMs),
+  ]);
+
+  return {
+    hours,
+    total: errorsInTimeline(buckets),
+    previous_total: previousTotal,
+    affected_users: affectedUsers?.count ?? 0,
+    new_issues: newIssues?.count ?? 0,
+    unresolved_issues: unresolvedIssues?.count ?? 0,
+    buckets,
+    by_level: byLevel,
+    by_environment: byEnvironment,
+    by_release: byRelease,
+    by_platform: byPlatform,
+    by_runtime: byRuntime,
+    by_os: byOs,
+    by_browser: byBrowser,
+    by_device: byDevice,
+    by_url: byUrl,
+    top_issues: topIssues,
   };
 }

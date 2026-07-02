@@ -1,7 +1,8 @@
-import type { ErrorEvent, ErrorIndex, ErrorTimelineBucket, Issue, IssueStatus } from "@wogger/types";
+import type { ErrorEvent, EventIndex, ErrorTimelineBucket, Issue, IssueStatus } from "@wogger/types";
 import {
   errorsInTimeline,
   queryAppErrorTimeline,
+  queryAppMetricsSummary,
   queryIssueErrorTimeline,
   queryIssuesErrorTimelines,
 } from "./metrics";
@@ -56,6 +57,10 @@ export async function handleQuery(
 
     if (rest === "issues") {
       return listAppIssues(orgSlug, appSlug, url, request, env);
+    }
+
+    if (rest === "metrics/summary") {
+      return getAppMetricsSummary(orgSlug, appSlug, url, request, env);
     }
 
     if (rest === "metrics/timeline") {
@@ -228,6 +233,25 @@ function parseTimelineHours(url: URL): number {
   const hours = Number(url.searchParams.get("hours") ?? 24);
   if (!Number.isFinite(hours)) return 24;
   return Math.min(Math.max(Math.floor(hours), 1), 168);
+}
+
+async function getAppMetricsSummary(
+  orgSlug: string,
+  appSlug: string,
+  url: URL,
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const auth = await authenticateOrgRequest(env.DB, orgSlug, request, env);
+  if (auth instanceof Response) return auth;
+
+  const app = await resolveAppId(env.DB, orgSlug, appSlug);
+  if (!app) return errorResponse("Application not found", 404);
+
+  const hours = parseTimelineHours(url);
+  const summary = await queryAppMetricsSummary(env, app.app_id, hours);
+
+  return json(summary);
 }
 
 async function getAppMetricsTimeline(
