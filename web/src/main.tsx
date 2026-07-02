@@ -84,7 +84,12 @@ const router = createBrowserRouter([
         loader: async ({ params }) => {
           const search = new URLSearchParams({ status: "unresolved" });
           const res = await api.listOrgIssues(params.orgSlug!, search);
-          return { issues: res.data, orgSlug: params.orgSlug };
+          return {
+            issues: res.data,
+            hasMore: res.has_more,
+            nextCursor: res.cursor,
+            orgSlug: params.orgSlug,
+          };
         },
         element: <OrgIssuesPage />,
       },

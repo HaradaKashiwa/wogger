@@ -1,11 +1,12 @@
 import { Button, LinkButton } from "@cloudflare/kumo/components/button";
+import { api } from "@/api/client";
 import { Field } from "@cloudflare/kumo/components/field";
 import { Grid } from "@cloudflare/kumo/components/grid";
 import { Input } from "@cloudflare/kumo/components/input";
 import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Text } from "@cloudflare/kumo/components/text";
 import { useLoaderData } from "react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AppWithTimeline, IssueWithTimeline, OrgOverviewSummary } from "@/api/client";
 import { AppTable } from "@/components/AppTable";
 import { ErrorTimelineChart } from "@/components/ErrorTimelineChart";
@@ -78,15 +79,53 @@ export function OrgOverviewPage() {
 }
 
 export function OrgIssuesPage() {
-  const { issues, orgSlug } = useLoaderData() as {
+  const {
+    issues: initialIssues,
+    hasMore: initialHasMore,
+    nextCursor: initialNextCursor,
+    orgSlug,
+  } = useLoaderData() as {
     issues: (IssueWithTimeline & { app_slug?: string })[];
+    hasMore: boolean;
+    nextCursor?: string;
     orgSlug: string;
   };
+  const [issues, setIssues] = useState(initialIssues);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [nextCursor, setNextCursor] = useState(initialNextCursor);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    setIssues(initialIssues);
+    setHasMore(initialHasMore);
+    setNextCursor(initialNextCursor);
+  }, [initialIssues, initialHasMore, initialNextCursor]);
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const search = new URLSearchParams({ status: "unresolved", cursor: nextCursor });
+      const res = await api.listOrgIssues(orgSlug, search);
+      setIssues((prev) => [...prev, ...res.data]);
+      setHasMore(res.has_more);
+      setNextCursor(res.cursor);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
       <PageHeader title="组织 Issues" description="聚合所有应用的未解决错误。" />
-      <IssueTable issues={issues} orgSlug={orgSlug} showApp />
+      <IssueTable issues={issues} orgSlug={orgSlug} showApp showIndicator={false} />
+      {hasMore ? (
+        <div className="flex justify-center">
+          <Button variant="secondary" disabled={loadingMore} onClick={() => void loadMore()}>
+            {loadingMore ? "加载中…" : "加载更多"}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

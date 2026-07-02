@@ -159,7 +159,7 @@ function AppSidebar({
 
   return (
     <Sidebar>
-      <Sidebar.Header className="wogger-shell-header border-b border-kumo-line px-2">
+      <Sidebar.Header className="wogger-shell-header border-b border-kumo-line px-4">
         {appSlug ? (
           <AppSidebarHeader
             orgSlug={orgSlug}

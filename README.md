@@ -12,7 +12,8 @@ wogger/
 │   ├── core/        # @wogger/sdk-core（TS 共享核心 + MockTransport）
 │   ├── workers/     # @wogger/workers（Cloudflare Workers）
 │   ├── node/        # @wogger/node（Node.js）
-│   └── go/          # Go SDK
+│   ├── go/          # Go SDK
+│   └── dart/        # Dart / Flutter SDK
 └── packages/types/  # 共享类型
 ```
 

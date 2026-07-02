@@ -18,6 +18,7 @@ export function IssueTable({
   orgSlug,
   appSlug,
   showApp,
+  showIndicator = true,
   selectable = false,
   selectedIds,
   onToggleIssue,
@@ -27,6 +28,7 @@ export function IssueTable({
   orgSlug?: string;
   appSlug?: string;
   showApp?: boolean;
+  showIndicator?: boolean;
   selectable?: boolean;
   selectedIds?: Set<string>;
   onToggleIssue?: (issueId: string, selected: boolean) => void;
@@ -51,25 +53,28 @@ export function IssueTable({
     selectableIssues.every((issue) => selectedIds?.has(issue.id));
   const someSelectableSelected =
     selectableIssues.some((issue) => selectedIds?.has(issue.id)) && !allSelectableSelected;
+  const showLeadingColumn = selectable || showIndicator;
 
   return (
     <DataTable>
       <Table layout="fixed">
         <Table.Header>
           <Table.Row>
-            {selectable ? (
-              <Table.Head className="w-10">
-                <Checkbox
-                  aria-label="全选未解决 Issue"
-                  checked={allSelectableSelected}
-                  indeterminate={someSelectableSelected}
-                  disabled={selectableIssues.length === 0}
-                  onCheckedChange={(checked) => onToggleAll?.(checked === true)}
-                />
-              </Table.Head>
-            ) : (
-              <Table.Head className="w-10" />
-            )}
+            {showLeadingColumn ? (
+              selectable ? (
+                <Table.Head className="w-10">
+                  <Checkbox
+                    aria-label="全选未解决 Issue"
+                    checked={allSelectableSelected}
+                    indeterminate={someSelectableSelected}
+                    disabled={selectableIssues.length === 0}
+                    onCheckedChange={(checked) => onToggleAll?.(checked === true)}
+                  />
+                </Table.Head>
+              ) : (
+                <Table.Head className="w-10" />
+              )
+            ) : null}
             <Table.Head className={tableCellTruncateClassName()}>Issue</Table.Head>
             {showApp ? <Table.Head className="w-28 whitespace-nowrap">App</Table.Head> : null}
             <Table.Head className="w-24 whitespace-nowrap">Level</Table.Head>
@@ -91,19 +96,21 @@ export function IssueTable({
 
             return (
               <Table.Row key={issue.id}>
-                <Table.Cell className="w-10">
-                  {canSelect ? (
-                    <Checkbox
-                      aria-label={`选择 ${issue.title}`}
-                      checked={selectedIds?.has(issue.id) ?? false}
-                      onCheckedChange={(checked) =>
-                        onToggleIssue?.(issue.id, checked === true)
-                      }
-                    />
-                  ) : (
-                    <IssueIndicator status={issue.status} />
-                  )}
-                </Table.Cell>
+                {showLeadingColumn ? (
+                  <Table.Cell className="w-10">
+                    {canSelect ? (
+                      <Checkbox
+                        aria-label={`选择 ${issue.title}`}
+                        checked={selectedIds?.has(issue.id) ?? false}
+                        onCheckedChange={(checked) =>
+                          onToggleIssue?.(issue.id, checked === true)
+                        }
+                      />
+                    ) : (
+                      <IssueIndicator status={issue.status} />
+                    )}
+                  </Table.Cell>
+                ) : null}
                 <Table.Cell className={tableCellTruncateClassName()}>
                   <Link href={href} variant="plain" className="block min-w-0 overflow-hidden">
                     <Text
